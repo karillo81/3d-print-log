@@ -114,9 +114,10 @@ Po aktivaci se na začátku řádku zobrazí `(venv)`.
 
 ```cmd
 pip install -r requirements.txt
+pybabel compile -d translations
 ```
 
-Dojde ke stažení a instalaci Flask, Flask-Login, Flask-Babel a requests.
+Dojde ke stažení a instalaci Flask, Flask-Login, Flask-Babel a requests. Příkaz `pybabel compile` vytvoří zkompilované překlady potřebné pro češtinu.
 
 ### 3.4 Nastavení tajného klíče (doporučeno)
 
@@ -206,6 +207,7 @@ source venv/bin/activate
 
 ```bash
 pip install -r requirements.txt
+pybabel compile -d translations
 ```
 
 ### 4.5 Nastavení tajného klíče
@@ -874,6 +876,7 @@ cd /opt/provozni-kniha
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+pybabel compile -d translations
 pip install gunicorn
 ```
 
@@ -886,6 +889,7 @@ cd C:\Apps\provozni-kniha
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
+pybabel compile -d translations
 pip install waitress
 ```
 
@@ -908,6 +912,7 @@ cd /opt/provozni-kniha
 git pull origin main
 source venv/bin/activate
 pip install -r requirements.txt
+pybabel compile -d translations
 sudo systemctl restart provozni-kniha
 ```
 
@@ -918,6 +923,7 @@ cd C:\Apps\provozni-kniha
 git pull origin main
 venv\Scripts\activate
 pip install -r requirements.txt
+pybabel compile -d translations
 ```
 
 Poté restartujte aplikaci (ukončete Waitress a spusťte znovu, nebo restartujte naplánovanou úlohu).
@@ -939,6 +945,7 @@ Poté restartujte aplikaci (ukončete Waitress a spusťte znovu, nebo restartujt
 [Server — produkce]
   ↓  git pull origin main
   ↓  pip install -r requirements.txt
+  ↓  pybabel compile -d translations
   ↓  systemctl restart provozni-kniha
 ```
 
