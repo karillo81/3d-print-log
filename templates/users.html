@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Users') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width: 700px; margin-bottom: 28px;">
+      <h2>{{ _('Add user') }}</h2>
+      <form method="post" action="{{ url_for('admin_add_user') }}">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="username">{{ _('Username') }}</label>
+            <input id="username" name="username" type="text" required>
+          </div>
+          <div class="form-group">
+            <label for="email">{{ _('Email') }}</label>
+            <input id="email" name="email" type="email" placeholder="user@example.com">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="role">{{ _('Role') }}</label>
+            <input id="role" name="role" type="text" list="role-list" placeholder="{{ _('e.g. operator, manager') }}">
+            <datalist id="role-list">
+              <option value="operator">
+              <option value="manager">
+              <option value="technician">
+              <option value="admin">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="password">{{ _('Password') }}</label>
+            <input id="password" name="password" type="password" required minlength="4">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="is_admin"> {{ _('Admin privileges') }}
+          </label>
+        </div>
+        <button class="btn btn-primary" type="submit">{{ _('Create user') }}</button>
+      </form>
+    </div>
+
+    <table class="prints-table" style="max-width: 700px;">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Username') }}</th>
+          <th>{{ _('Email') }}</th>
+          <th>{{ _('Role') }}</th>
+          <th>{{ _('Admin') }}</th>
+          <th>{{ _('Created') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td>{{ u.id }}</td>
+          <td>{{ u.username }}</td>
+          <td class="timestamp">{{ u.email or '—' }}</td>
+          <td>{{ u.role or '—' }}</td>
+          <td><span class="badge {{ 'badge-done' if u.is_admin else 'badge-cancelled' }}">{{ _('yes') if u.is_admin else _('no') }}</span></td>
+          <td class="timestamp">{{ u.created_at }}</td>
+          <td class="actions">
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('admin_edit_user', user_id=u.id) }}">{{ _('Edit') }}</a>
+            {% if u.id != current_user.id %}
+            <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}"
+                  onsubmit="return confirm('{{ _('Delete user %(name)s?', name=u.username) }}')">
+              <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+            </form>
+            {% else %}
+            <span class="badge badge-in_progress">{{ _('you') }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+{% endblock %}

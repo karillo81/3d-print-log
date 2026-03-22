@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Edit User') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width: 560px;">
+      <h2>{{ _('Edit User') }} — {{ user.username }}</h2>
+
+      <form method="post" action="{{ url_for('admin_edit_user', user_id=user.id) }}">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="username">{{ _('Username') }} <span class="required">*</span></label>
+            <input id="username" name="username" type="text" required value="{{ user.username }}">
+          </div>
+          <div class="form-group">
+            <label for="email">{{ _('Email') }}</label>
+            <input id="email" name="email" type="email" value="{{ user.email or '' }}" placeholder="user@example.com">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="role">{{ _('Role') }}</label>
+            <input id="role" name="role" type="text" value="{{ user.role or '' }}" list="role-list" placeholder="{{ _('e.g. operator, manager') }}">
+            <datalist id="role-list">
+              <option value="operator">
+              <option value="manager">
+              <option value="technician">
+              <option value="admin">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="password">{{ _('New password') }}</label>
+            <input id="password" name="password" type="password" minlength="4" placeholder="{{ _('Leave blank to keep current') }}">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="is_admin" {{ 'checked' if user.is_admin else '' }}> {{ _('Admin privileges') }}
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{{ _('Save changes') }}</button>
+          <a class="btn btn-secondary" href="{{ url_for('admin_users') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+{% endblock %}

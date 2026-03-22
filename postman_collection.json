@@ -1,0 +1,105 @@
+{
+  "info": {
+    "name": "3D Print Log",
+    "description": "Webhook and API requests for the 3D Print Log app.\n\nSet the collection variables before use:\n- base_url  → e.g. http://localhost:5000\n- api_key   → copy from Admin → API Key",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "PASTE_YOUR_KEY_HERE",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Webhook — simple (filename only)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/webhook?apikey={{api_key}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "webhook"],
+          "query": [{ "key": "apikey", "value": "{{api_key}}" }]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Mingda1000\",\n  \"message\": \"bracket_v3.gcode\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Minimal payload — just the filename and printer name. State defaults to in_progress. No estimated time or filament info."
+      }
+    },
+    {
+      "name": "Webhook — rich (all fields, top-level)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/webhook?apikey={{api_key}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "webhook"],
+          "query": [{ "key": "apikey", "value": "{{api_key}}" }]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Mingda1000\",\n  \"message\": \"bracket_v3.gcode\",\n  \"estimated_time\": 5400,\n  \"filament_total\": 28000,\n  \"filament_type\": \"PLA\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Full payload with all supported fields.\n\nestimated_time   — seconds (5400 = 1h 30m)\nfilament_total   — millimetres of filament; auto-converted to grams (× 0.003)\nfilament_type    — stored as the material field"
+      }
+    },
+    {
+      "name": "Webhook — rich (JSON embedded in message, Moonraker style)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/webhook?apikey={{api_key}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "webhook"],
+          "query": [{ "key": "apikey", "value": "{{api_key}}" }]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Mingda1000\",\n  \"message\": \"{\\\"file\\\": \\\"bracket_v3.gcode\\\", \\\"estimated_time\\\": 5400, \\\"filament_total\\\": 28000, \\\"filament_type\\\": \\\"PLA\\\"}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Moonraker-style payload: the message field carries a JSON string, matching what the Moonraker 'rich' notifier config produces. The server auto-detects and parses it."
+      }
+    },
+    {
+      "name": "Webhook — wrong API key (expect 401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/webhook?apikey=wrong-key",
+          "host": ["{{base_url}}"],
+          "path": ["api", "webhook"],
+          "query": [{ "key": "apikey", "value": "wrong-key" }]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Mingda1000\",\n  \"message\": \"test.gcode\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "Verifies that an invalid API key returns HTTP 401."
+      }
+    }
+  ]
+}

@@ -1,0 +1,349 @@
+/* ── Reset & base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  background: #f4f5f7;
+  color: #1e2330;
+  min-height: 100vh;
+}
+
+/* ── Header ───────────────────────────────────────────────── */
+header {
+  background: #1a1a2e;
+  color: #fff;
+  padding: 0 24px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+}
+.header-inner {
+  width: 100%;
+  max-width: 1300px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header h1 { font-size: 17px; font-weight: 600; letter-spacing: .3px; }
+.header-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* ── Main container ───────────────────────────────────────── */
+main {
+  max-width: 1300px;
+  margin: 28px auto;
+  padding: 0 24px;
+}
+
+/* ── Alerts ───────────────────────────────────────────────── */
+.alert {
+  padding: 10px 16px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  font-weight: 500;
+}
+.alert-success { background: #d1fae5; color: #065f46; }
+.alert-error   { background: #fee2e2; color: #991b1b; }
+
+/* ── Stats ────────────────────────────────────────────────── */
+.stats {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 14px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 110px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  border-top: 3px solid #d1d5db;
+}
+.stat-card.status-done       { border-top-color: #10b981; }
+.stat-card.status-running    { border-top-color: #f59e0b; }
+.stat-card.status-failed     { border-top-color: #ef4444; }
+.stat-card.status-unassigned { border-top-color: #8b5cf6; }
+.stat-value { font-size: 26px; font-weight: 700; line-height: 1; }
+.stat-label { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
+/* ── Table ────────────────────────────────────────────────── */
+.prints-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.prints-table thead { background: #1a1a2e; color: #fff; }
+.prints-table th { padding: 10px 14px; text-align: left; font-weight: 600; font-size: 13px; }
+.prints-table td { padding: 10px 14px; border-bottom: 1px solid #f1f3f5; }
+.prints-table tbody tr:last-child td { border-bottom: none; }
+.prints-table tbody tr:hover { background: #f8fafc; }
+.model-name  { font-weight: 500; }
+.timestamp   { font-size: 12px; color: #6b7280; white-space: nowrap; }
+.notes       { max-width: 200px; color: #6b7280; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions     { display: flex; gap: 6px; align-items: center; }
+
+/* ── Badges ───────────────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.badge-done        { background: #d1fae5; color: #065f46; }
+.badge-in_progress { background: #fef3c7; color: #92400e; }
+.badge-failed      { background: #fee2e2; color: #991b1b; }
+.badge-cancelled   { background: #e5e7eb; color: #374151; }
+.badge-open        { background: #dbeafe; color: #1e40af; }
+.badge-completed   { background: #d1fae5; color: #065f46; }
+
+/* ── Buttons ──────────────────────────────────────────────── */
+.btn {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  border: none;
+  transition: opacity .15s;
+}
+.btn:hover { opacity: .85; }
+.btn-primary   { background: #2563eb; color: #fff; }
+.btn-secondary { background: #e5e7eb; color: #1e2330; }
+.btn-danger    { background: #ef4444; color: #fff; }
+.btn-check     { background: #f59e0b; color: #fff; }
+.btn-sm        { padding: 5px 11px; font-size: 12px; }
+
+/* ── Empty state ──────────────────────────────────────────── */
+.empty { margin-top: 40px; text-align: center; color: #6b7280; }
+
+/* ── Form card ────────────────────────────────────────────── */
+.form-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 32px 36px;
+  max-width: 680px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.1);
+}
+.form-card h2 { margin-bottom: 24px; font-size: 18px; }
+
+.form-group        { display: flex; flex-direction: column; gap: 5px; margin-bottom: 18px; }
+.form-group label  { font-weight: 500; font-size: 13px; }
+.form-group input,
+.form-group select,
+.form-group textarea {
+  padding: 8px 11px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  background: #fff;
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37,99,235,.15);
+}
+.form-row { display: flex; gap: 18px; }
+.form-row .form-group { flex: 1; }
+.required { color: #ef4444; }
+
+.form-actions { display: flex; gap: 10px; margin-top: 8px; }
+
+/* ── Auth pages (login / setup) ──────────────────────────── */
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: #1a1a2e;
+}
+.auth-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 40px 36px 32px;
+  width: 100%;
+  max-width: 380px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.2);
+  text-align: center;
+}
+.auth-card h1 { font-size: 22px; margin-bottom: 2px; }
+.auth-subtitle { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
+.auth-card .form-group { text-align: left; }
+.btn-block { width: 100%; margin-top: 6px; }
+
+/* ── Checkbox label ──────────────────────────────────────── */
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ── API key page ────────────────────────────────────────── */
+.api-key-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f4f5f7;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.api-key-box code {
+  flex: 1;
+  font-size: 14px;
+  word-break: break-all;
+  font-family: "Cascadia Code", "Fira Code", monospace;
+}
+.code-block {
+  background: #1a1a2e;
+  color: #e2e8f0;
+  padding: 14px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: "Cascadia Code", "Fira Code", monospace;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* ── Order detail page ───────────────────────────────────── */
+.order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+  gap: 16px;
+}
+.order-header h2 {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+.order-header .badge {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.order-notes {
+  color: #6b7280;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.order-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── Part cards ──────────────────────────────────────────── */
+.part-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.part-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  gap: 12px;
+}
+.part-header strong {
+  font-size: 15px;
+}
+.part-progress {
+  font-size: 12px;
+  color: #6b7280;
+  margin-left: 10px;
+}
+.part-notes {
+  color: #6b7280;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.empty-part {
+  color: #9ca3af;
+  font-size: 13px;
+  font-style: italic;
+  margin-top: 8px;
+}
+
+/* ── Progress bar ────────────────────────────────────────── */
+.progress-bar-container {
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 3px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  background: #10b981;
+  border-radius: 3px;
+  transition: width .3s ease;
+}
+
+/* ── Nested table (inside part cards) ────────────────────── */
+.nested-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.nested-table thead { background: #f4f5f7; }
+.nested-table th {
+  padding: 6px 10px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  color: #6b7280;
+}
+.nested-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #f1f3f5;
+}
+.nested-table tbody tr:last-child td { border-bottom: none; }
+.nested-table tbody tr:hover { background: #f8fafc; }
+.nested-table .actions { gap: 4px; }
+
+/* ── Duration display ────────────────────────────────────── */
+.duration {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  padding: 6px 0;
+  display: block;
+}
+
+/* ── Column filter inputs (inside dark thead) ────────────── */
+input.col-filter {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 400;
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 3px;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  box-sizing: border-box;
+  outline: none;
+}
+input.col-filter::placeholder { color: rgba(255,255,255,0.45); }
+input.col-filter:focus { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.15); }

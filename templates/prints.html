@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ _('All Prints') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div style="display: flex; gap: 12px; margin-bottom: 20px;">
+      <a class="btn btn-primary btn-sm" href="{{ url_for('new_print') }}">{{ _('+ New Print') }}</a>
+    </div>
+
+    {# ── Unassigned queue ─────────────────────────────────────────────── #}
+    <h3 style="margin: 0 0 8px; font-size: 15px; color: #b45309; display:flex; align-items:center; gap:8px;">
+      <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#f59e0b;"></span>
+      {{ _('Unassigned Queue') }}
+      <span style="font-weight:400; color:#6b7280; font-size:13px;">({{ unassigned | length }})</span>
+    </h3>
+
+    {% if unassigned %}
+    <table class="prints-table" style="margin-bottom: 32px;">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Model') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Printer') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Material') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Grams') }}</th>
+          <th>{{ _('Status') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Started') }}</th>
+          <th>{{ _('Est. Time') }}</th>
+          <th>{{ _('Notes') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in unassigned %}
+        <tr style="background: #fffbeb;">
+          <td>{{ p.id }}</td>
+          <td class="model-name">{{ p.model_name }}</td>
+          <td>{{ p.printer_name or '—' }}</td>
+          <td>{{ p.material or '—' }}</td>
+          <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
+          <td><span class="badge badge-{{ p.status }}">{{ p.status | replace('_', ' ') }}</span></td>
+          <td class="timestamp">{{ p.started_at }}</td>
+          <td class="timestamp">{{ p.estimated_duration | duration }}</td>
+          <td class="notes">{{ p.notes or '' }}</td>
+          <td class="actions">
+            {% if p.status == 'in_progress' %}
+            <form method="post" action="{{ url_for('check_status', print_id=p.id) }}">
+              <button class="btn btn-sm btn-check" type="submit">{{ _('Check') }}</button>
+            </form>
+            {% endif %}
+            <a class="btn btn-sm btn-primary" href="{{ url_for('assign_print_view', print_id=p.id) }}">{{ _('Assign') }}</a>
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>
+            <form method="post" action="{{ url_for('delete_print', print_id=p.id) }}"
+                  onsubmit="return confirm('{{ _('Delete this record?') }}')">
+              <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty" style="margin-bottom: 32px;">{{ _('No unassigned prints.') }}</p>
+    {% endif %}
+
+    {# ── Assigned prints ──────────────────────────────────────────────── #}
+    <h3 style="margin: 0 0 8px; font-size: 15px; color: #065f46; display:flex; align-items:center; gap:8px;">
+      <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981;"></span>
+      {{ _('Assigned Prints') }}
+      <span style="font-weight:400; color:#6b7280; font-size:13px;">({{ assigned | length }})</span>
+    </h3>
+
+    {% if assigned %}
+    <table class="prints-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Model') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Order') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Part') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Printer') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Material') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Grams') }}</th>
+          <th>{{ _('Status') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Started') }}</th>
+          <th>{{ _('Duration') }}</th>
+          <th>{{ _('Est. Time') }}</th>
+          <th>{{ _('Notes') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in assigned %}
+        <tr>
+          <td>{{ p.id }}</td>
+          <td class="model-name">{{ p.model_name }}</td>
+          <td>{{ p.order_id or '—' }}</td>
+          <td>{{ p.part_names or '—' }}</td>
+          <td>{{ p.printer_name or '—' }}</td>
+          <td>{{ p.material or '—' }}</td>
+          <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
+          <td><span class="badge badge-{{ p.status }}">{{ p.status | replace('_', ' ') }}</span></td>
+          <td class="timestamp">{{ p.started_at }}</td>
+          <td class="timestamp">{{ p.print_duration | duration }}</td>
+          <td class="timestamp">{{ p.estimated_duration | duration }}</td>
+          <td class="notes">{{ p.notes or '' }}</td>
+          <td class="actions">
+            {% if p.status == 'in_progress' %}
+            <form method="post" action="{{ url_for('check_status', print_id=p.id) }}">
+              <button class="btn btn-sm btn-check" type="submit">{{ _('Check') }}</button>
+            </form>
+            {% endif %}
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>
+            <form method="post" action="{{ url_for('delete_print', print_id=p.id) }}"
+                  onsubmit="return confirm('{{ _('Delete this record?') }}')">
+              <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">{{ _('No assigned prints yet.') }}</p>
+    {% endif %}
+{% endblock %}

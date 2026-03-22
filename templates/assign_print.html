@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Assign Print') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width: 560px;">
+      <h2>{{ _('Assign Print #%(id)s', id=print.id) }}</h2>
+      <p style="color: #6b7280; font-size: 13px; margin-bottom: 16px;">
+        <strong>{{ print.model_name }}</strong>
+        {% if print.printer_name %} on {{ print.printer_name }}{% endif %}
+        — {{ _('Started') | lower }} {{ print.started_at }}
+      </p>
+
+      <form method="post" action="{{ url_for('assign_print_view', print_id=print.id) }}">
+        <div class="form-group">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+            <label for="order_pk" style="margin:0;">{{ _('Order') }}</label>
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('new_order') }}">{{ _('+ New Order') }}</a>
+          </div>
+          <select id="order_pk" name="order_pk" onchange="filterParts()">
+            <option value="">{{ _('— select order —') }}</option>
+            {% for o in orders %}
+            <option value="{{ o.id }}">{{ o.order_id }} — {{ o.order_name or 'Untitled' }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>{{ _('Part') }}</label>
+          <div id="parts-checkboxes" style="display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #d1d5db; border-radius:6px; min-height:40px;">
+            <span id="parts-placeholder" style="color:#9ca3af; font-size:13px;">{{ _('— select order first —') }}</span>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{{ _('Assign') }}</button>
+          <a class="btn btn-secondary" href="{{ url_for('unassigned_prints') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      var partsData = {{ parts_json | safe }};
+      function filterParts() {
+        var orderPk = document.getElementById('order_pk').value;
+        var container = document.getElementById('parts-checkboxes');
+        var placeholder = document.getElementById('parts-placeholder');
+        container.innerHTML = '';
+        if (!orderPk) {
+          container.appendChild(placeholder);
+          return;
+        }
+        var found = false;
+        partsData.forEach(function(p) {
+          if (String(p.order_pk) === orderPk) {
+            found = true;
+            var label = document.createElement('label');
+            label.style.cssText = 'display:flex; align-items:center; gap:6px; padding:4px 10px; background:#f3f4f6; border-radius:4px; cursor:pointer;';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.name = 'part_id';
+            cb.value = p.part_id;
+            label.appendChild(cb);
+            label.appendChild(document.createTextNode(p.part_name));
+            container.appendChild(label);
+          }
+        });
+        if (!found) {
+          var msg = document.createElement('span');
+          msg.style.cssText = 'color:#9ca3af; font-size:13px;';
+          msg.textContent = '{{ _("— no parts in this order —") }}';
+          container.appendChild(msg);
+        }
+      }
+
+      document.querySelector('form').addEventListener('submit', function(e) {
+        var checked = document.querySelectorAll('input[name="part_id"]:checked');
+        if (checked.length === 0) {
+          e.preventDefault();
+          alert('{{ _("Please select a part.") }}');
+        }
+      });
+    </script>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}{% if action == 'edit' %}{{ _('Edit Print') }}{% else %}{{ _('Record New Print') }}{% endif %} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card">
+      <h2>{% if action == 'edit' %}{{ _('Edit Print #%(id)s', id=print_id) }}{% else %}{{ _('Record New Print') }}{% endif %}</h2>
+
+      <form method="post"
+            action="{{ url_for('edit_print', print_id=print_id) if action == 'edit' else url_for('new_print') }}">
+
+        <div class="form-group">
+          <label for="model_name">{{ _('Model / File name') }} <span class="required">*</span></label>
+          <input id="model_name" name="model_name" type="text" required
+                 value="{{ data.model_name or '' }}" placeholder="{{ _('e.g. bracket_v3.gcode') }}">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="material">{{ _('Material') }}</label>
+            <input id="material" name="material" type="text"
+                   value="{{ data.material or '' }}" list="material-list" placeholder="{{ _('e.g. PLA, PETG, ABS') }}">
+            <datalist id="material-list">
+              <option value="PLA">
+              <option value="PETG">
+              <option value="ABS">
+              <option value="TPU">
+              <option value="ASA">
+              <option value="Nylon">
+              <option value="Carbon-PETG">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="grams">{{ _('Estimated grams') }}</label>
+            <input id="grams" name="grams" type="number" min="0" step="0.1"
+                   value="{{ data.grams or '' }}" placeholder="{{ _('e.g. 85.5') }}">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="printer_id">{{ _('Printer') }}</label>
+            <select id="printer_id" name="printer_id">
+              <option value="">{{ _('— none —') }}</option>
+              {% for pr in printers %}
+              <option value="{{ pr.id }}" {% if (data.printer_id or '')|string == pr.id|string %}selected{% endif %}>
+                {{ pr.name }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="form_order_pk">{{ _('Order') }}</label>
+            <select id="form_order_pk" name="order_pk" onchange="filterFormParts()">
+              <option value="">{{ _('— unassigned —') }}</option>
+              {% for o in orders %}
+              <option value="{{ o.id }}" {% if (data.order_pk or '')|string == o.id|string %}selected{% endif %}>
+                {{ o.order_id }} — {{ o.order_name or 'Untitled' }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="form-parts-section" style="display:none;">
+          <label>{{ _('Parts') }}</label>
+          <div id="form-parts-checkboxes" style="display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #d1d5db; border-radius:6px; min-height:40px;"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="started_at">{{ _('Started at') }}</label>
+            <input id="started_at" name="started_at" type="datetime-local"
+                   value="{{ data.started_at or '' }}">
+          </div>
+          {% if action == 'edit' %}
+          <div class="form-group">
+            <label for="finished_at">{{ _('Finished at') }}</label>
+            <input id="finished_at" name="finished_at" type="datetime-local"
+                   value="{{ data.finished_at or '' }}">
+          </div>
+          {% endif %}
+        </div>
+
+        {% if action == 'edit' %}
+        <div class="form-group">
+          <label for="status">{{ _('Status') }}</label>
+          <select id="status" name="status">
+            {% for s in ['in_progress', 'done', 'failed', 'cancelled'] %}
+            <option value="{{ s }}" {% if data.status == s %}selected{% endif %}>
+              {{ s | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        {% if data.print_duration is not none or data.total_duration is not none or data.estimated_duration is not none %}
+        <div class="form-row">
+          <div class="form-group">
+            <label>{{ _('Est. duration') }}</label>
+            <span class="duration">{{ data.estimated_duration | duration }}</span>
+          </div>
+          <div class="form-group">
+            <label>{{ _('Print duration') }}</label>
+            <span class="duration">{{ data.print_duration | duration }}</span>
+          </div>
+          <div class="form-group">
+            <label>{{ _('Total duration') }}</label>
+            <span class="duration">{{ data.total_duration | duration }}</span>
+          </div>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <div class="form-group">
+          <label for="notes">{{ _('Notes') }}</label>
+          <textarea id="notes" name="notes" rows="3"
+                    placeholder="{{ _('Layer adhesion issues, supports used, etc.') }}">{{ data.notes or '' }}</textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">
+            {% if action == 'edit' %}{{ _('Save changes') }}{% else %}{{ _('Start / Record print') }}{% endif %}
+          </button>
+          <a class="btn btn-secondary" href="{{ url_for('prints_list') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      var formPartsData = {{ parts_json | safe }};
+      var formCurrentPartIds = {{ current_part_ids | tojson }};
+
+      function filterFormParts() {
+        var orderPk = document.getElementById('form_order_pk').value;
+        var section = document.getElementById('form-parts-section');
+        var container = document.getElementById('form-parts-checkboxes');
+        container.innerHTML = '';
+        if (!orderPk) {
+          section.style.display = 'none';
+          return;
+        }
+        section.style.display = 'block';
+        formPartsData.forEach(function(p) {
+          if (String(p.order_pk) === orderPk) {
+            var label = document.createElement('label');
+            label.style.cssText = 'display:flex; align-items:center; gap:6px; padding:4px 10px; background:#f3f4f6; border-radius:4px; cursor:pointer;';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.name = 'part_id';
+            cb.value = p.part_id;
+            if (formCurrentPartIds.indexOf(p.part_id) !== -1) cb.checked = true;
+            label.appendChild(cb);
+            label.appendChild(document.createTextNode(p.part_name));
+            container.appendChild(label);
+          }
+        });
+      }
+
+      // Pre-populate on page load (edit mode or re-render after error)
+      filterFormParts();
+    </script>
+{% endblock %}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="{{ session.get('lang', 'cs') }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}3D Print Log{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body{% block body_class %}{% endblock %}>
+  {% block header %}
+  <header>
+    <div class="header-inner">
+      <h1>3D Print Log</h1>
+      <nav class="header-nav">
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('index') }}">{{ _('Orders') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('prints_list') }}">{{ _('Prints') }}</a>
+        {% if current_user.is_admin %}
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_printers') }}">{{ _('Printers') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_users') }}">{{ _('Users') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_api_key') }}">{{ _('API Key') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_smtp') }}">{{ _('SMTP') }}</a>
+        {% endif %}
+        <div class="lang-switcher">
+          <a href="{{ url_for('set_lang', lang='cs') }}" class="btn btn-sm {% if session.get('lang','cs')=='cs' %}btn-primary{% else %}btn-secondary{% endif %}">CZ</a>
+          <a href="{{ url_for('set_lang', lang='en') }}" class="btn btn-sm {% if session.get('lang','cs')=='en' %}btn-primary{% else %}btn-secondary{% endif %}">EN</a>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('logout') }}">{{ _('Logout (%(u)s)', u=current_user.username) }}</a>
+      </nav>
+    </div>
+  </header>
+  {% endblock %}
+
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('input.col-filter').forEach(function(input) {
+        input.addEventListener('input', function() {
+          var table = input.closest('table');
+          var filters = [];
+          table.querySelectorAll('input.col-filter').forEach(function(f) {
+            filters.push({ idx: f.closest('th').cellIndex, val: f.value.toLowerCase().trim() });
+          });
+          table.querySelector('tbody').querySelectorAll('tr').forEach(function(row) {
+            var show = filters.every(function(f) {
+              if (!f.val) return true;
+              var cell = row.cells[f.idx];
+              return cell && cell.textContent.toLowerCase().includes(f.val);
+            });
+            row.style.display = show ? '' : 'none';
+          });
+        });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{% if action == 'edit' %}{{ _('Edit Order') }}{% else %}{{ _('New Order') }}{% endif %} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width: 560px;">
+      <h2>{% if action == 'edit' %}{{ _('Edit Order') }} — {{ data.order_id }}{% else %}{{ _('New Order') }}{% endif %}</h2>
+
+      <form method="post"
+            action="{{ url_for('edit_order', order_pk=order_pk) if action == 'edit' else url_for('new_order') }}">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="order_id">{{ _('Order ID') }} <span class="required">*</span></label>
+            <input id="order_id" name="order_id" type="text" required
+                   value="{{ data.order_id or '' }}" placeholder="{{ _('e.g. ZAK-2026-042') }}">
+          </div>
+          <div class="form-group">
+            <label for="order_name">{{ _('Order Name') }}</label>
+            <input id="order_name" name="order_name" type="text"
+                   value="{{ data.order_name or '' }}" placeholder="{{ _('e.g. Brackets for customer X') }}">
+          </div>
+        </div>
+
+        {% if action == 'edit' %}
+        <div class="form-group">
+          <label for="status">{{ _('Status') }}</label>
+          <select id="status" name="status">
+            {% for s in ['open', 'in_progress', 'completed', 'cancelled'] %}
+            <option value="{{ s }}" {% if data.status == s %}selected{% endif %}>
+              {{ s | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        <div class="form-group">
+          <label for="notes">{{ _('Notes') }}</label>
+          <textarea id="notes" name="notes" rows="3"
+                    placeholder="{{ _('Customer details, deadline, etc.') }}">{{ data.notes or '' }}</textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">
+            {% if action == 'edit' %}{{ _('Save changes') }}{% else %}{{ _('Create order') }}{% endif %}
+          </button>
+          <a class="btn btn-secondary" href="{{ url_for('index') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+{% endblock %}

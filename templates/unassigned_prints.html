@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Unassigned Prints') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <h2 style="margin-bottom: 16px;">{{ _('Unassigned Prints') }}</h2>
+    <p style="color: #6b7280; font-size: 13px; margin-bottom: 20px;">
+      {{ _('These prints are not linked to any order/part. Assign them to track progress.') }}
+    </p>
+
+    {% if prints %}
+    <table class="prints-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Model') }}</th>
+          <th>{{ _('Printer') }}</th>
+          <th>{{ _('Status') }}</th>
+          <th>{{ _('Started') }}</th>
+          <th>{{ _('Grams') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in prints %}
+        <tr>
+          <td>{{ p.id }}</td>
+          <td class="model-name">{{ p.model_name }}</td>
+          <td>{{ p.printer_name or '—' }}</td>
+          <td><span class="badge badge-{{ p.status }}">{{ p.status | replace('_', ' ') }}</span></td>
+          <td class="timestamp">{{ p.started_at }}</td>
+          <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
+          <td class="actions">
+            <a class="btn btn-sm btn-primary" href="{{ url_for('assign_print_view', print_id=p.id) }}">{{ _('Assign') }}</a>
+            {% if p.status == 'in_progress' %}
+            <form method="post" action="{{ url_for('check_status', print_id=p.id) }}">
+              <button class="btn btn-sm btn-check" type="submit">{{ _('Check') }}</button>
+            </form>
+            {% endif %}
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">{{ _('All prints are assigned. Nothing to do here.') }}</p>
+    {% endif %}
+{% endblock %}

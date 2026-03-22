@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Orders') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <section class="stats">
+      <div class="stat-card">
+        <span class="stat-value">{{ stats.orders }}</span>
+        <span class="stat-label">{{ _('Total orders') }}</span>
+      </div>
+      <a class="stat-card status-done" href="{{ url_for('prints_list') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.done }}</span>
+        <span class="stat-label">{{ _('Prints done') }}</span>
+      </a>
+      <a class="stat-card status-running" href="{{ url_for('prints_list') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.running }}</span>
+        <span class="stat-label">{{ _('In progress') }}</span>
+      </a>
+      <a class="stat-card status-failed" href="{{ url_for('prints_list') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.failed }}</span>
+        <span class="stat-label">{{ _('Failed') }}</span>
+      </a>
+      <div class="stat-card">
+        <span class="stat-value">{{ stats.total_grams }} g</span>
+        <span class="stat-label">{{ _('Material used') }}</span>
+      </div>
+      {% if stats.unassigned > 0 %}
+      <a class="stat-card status-unassigned" href="{{ url_for('prints_list') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.unassigned }}</span>
+        <span class="stat-label">{{ _('Unassigned prints') }}</span>
+      </a>
+      {% endif %}
+    </section>
+
+    <div style="display: flex; gap: 12px; margin-bottom: 20px;">
+      <a class="btn btn-primary btn-sm" href="{{ url_for('new_order') }}">{{ _('+ New Order') }}</a>
+      {% if stats.unassigned > 0 %}
+      <a class="btn btn-check btn-sm" href="{{ url_for('unassigned_prints') }}">{{ _('Assign %(n)s print', n=stats.unassigned) }}{{ 's' if stats.unassigned != 1 }}</a>
+      {% endif %}
+    </div>
+
+    {% if orders %}
+    <table class="prints-table">
+      <thead>
+        <tr>
+          <th>{{ _('Order ID') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Order Name') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Status') }}<input class="col-filter" placeholder="…"></th>
+          <th>{{ _('Parts') }}</th>
+          <th>{{ _('Prints done') }}</th>
+          <th>{{ _('Created') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td class="model-name">{{ o.order_id }}</td>
+          <td>{{ o.order_name or '—' }}</td>
+          <td><span class="badge badge-{{ o.status }}">{{ o.status | replace('_', ' ') }}</span></td>
+          <td>{{ o.part_count }}</td>
+          <td>{{ o.done_count }}/{{ o.print_count }}</td>
+          <td class="timestamp">{{ o.created_at }}</td>
+          <td class="actions">
+            <a class="btn btn-sm btn-primary" href="{{ url_for('order_detail', order_pk=o.id) }}">{{ _('View') }}</a>
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_order', order_pk=o.id) }}">{{ _('Edit') }}</a>
+            <form method="post" action="{{ url_for('delete_order', order_pk=o.id) }}"
+                  onsubmit="return confirm('{{ _('Delete order %(id)s? Parts will be deleted, prints will become unassigned.', id=o.order_id) }}')">
+              <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">{{ _('No orders yet. Hit + New Order to create one.') }}</p>
+    {% endif %}
+{% endblock %}

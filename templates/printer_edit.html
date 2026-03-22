@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Edit Printer') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width: 560px;">
+      <h2>{{ _('Edit Printer') }} — {{ printer.name }}</h2>
+
+      <form method="post" action="{{ url_for('admin_edit_printer', printer_id=printer.id) }}">
+        <div class="form-group">
+          <label for="name">{{ _('Printer name') }} <span class="required">*</span></label>
+          <input id="name" name="name" type="text" required value="{{ printer.name }}">
+        </div>
+        <div class="form-group">
+          <label for="moonraker_url">{{ _('Moonraker URL') }}</label>
+          <input id="moonraker_url" name="moonraker_url" type="text"
+                 value="{{ printer.moonraker_url or '' }}" placeholder="{{ _('e.g. http://192.168.1.50:7125') }}">
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="is_active" {{ 'checked' if printer.is_active else '' }}> {{ _('Active') }}
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{{ _('Save changes') }}</button>
+          <a class="btn btn-secondary" href="{{ url_for('admin_printers') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+{% endblock %}

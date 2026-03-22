@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Order') }} {{ order.order_id }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="order-header">
+      <div>
+        <h2>{{ order.order_id }} — {{ order.order_name or 'Untitled' }}</h2>
+        <span class="badge badge-{{ order.status }}">{{ order.status | replace('_', ' ') }}</span>
+        {% if order.notes %}
+        <p class="order-notes">{{ order.notes }}</p>
+        {% endif %}
+      </div>
+      <div class="order-header-actions">
+        <a class="btn btn-primary btn-sm" href="{{ url_for('new_part', order_pk=order.id) }}">{{ _('+ Add Part') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('edit_order', order_pk=order.id) }}">{{ _('Edit Order') }}</a>
+      </div>
+    </div>
+
+    {% if parts %}
+    {% for part in parts %}
+    <div class="part-card">
+      <div class="part-header">
+        <div>
+          <strong>{{ part.part_name }}</strong>
+          <span class="part-progress">{{ part.done_count }}/{{ part.quantity_needed }} {{ _('Prints done') }}
+            {% if part.print_count > part.done_count %}
+            ({{ part.print_count - part.done_count }} {{ _('in progress') }})
+            {% endif %}
+          </span>
+        </div>
+        <div class="actions">
+          <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_part', order_pk=order.id, part_id=part.id) }}">{{ _('Edit') }}</a>
+          <form method="post" action="{{ url_for('delete_part', order_pk=order.id, part_id=part.id) }}"
+                onsubmit="return confirm('{{ _('Delete') }} {{ part.part_name }}?')">
+            <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+          </form>
+        </div>
+      </div>
+      {% if part.notes %}
+      <p class="part-notes">{{ part.notes }}</p>
+      {% endif %}
+
+      <div class="progress-bar-container">
+        {% set pct = (part.done_count / part.quantity_needed * 100) if part.quantity_needed > 0 else 0 %}
+        <div class="progress-bar" style="width: {{ [pct, 100] | min }}%"></div>
+      </div>
+
+      {% set prints = part_prints.get(part.id, []) %}
+      {% if prints %}
+      <table class="nested-table">
+        <thead>
+          <tr>
+            <th>{{ _('File') }}</th>
+            <th>{{ _('Status') }}</th>
+            <th>{{ _('Printer') }}</th>
+            <th>{{ _('Started') }}</th>
+            <th>{{ _('Duration') }}</th>
+            <th>{{ _('Grams') }}</th>
+            <th>{{ _('Actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in prints %}
+          <tr>
+            <td class="model-name">{{ p.model_name }}</td>
+            <td><span class="badge badge-{{ p.status }}">{{ p.status | replace('_', ' ') }}</span></td>
+            <td>{{ p.printer_name or '—' }}</td>
+            <td class="timestamp">{{ p.started_at }}</td>
+            <td class="timestamp">{{ p.print_duration | duration }}</td>
+            <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
+            <td class="actions">
+              {% if p.status == 'in_progress' %}
+              <form method="post" action="{{ url_for('check_status', print_id=p.id) }}">
+                <button class="btn btn-sm btn-check" type="submit">{{ _('Check') }}</button>
+              </form>
+              {% endif %}
+              <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-part">{{ _('No prints linked to this part yet.') }}</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="empty">{{ _('No parts in this order yet. Hit + Add Part to add one.') }}</p>
+    {% endif %}
+{% endblock %}
