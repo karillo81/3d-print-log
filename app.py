@@ -11,7 +11,11 @@ import requests as http_client
 import database as db
 
 app = Flask(__name__)
-app.secret_key = "mingda1000-secret"
+try:
+    import config_local
+    app.secret_key = getattr(config_local, "SECRET_KEY", None) or "mingda1000-secret"
+except ImportError:
+    app.secret_key = "mingda1000-secret"  # fallback for development only
 
 # 1.75 mm PLA filament: ~0.003 g per mm
 GRAMS_PER_MM = 0.003
