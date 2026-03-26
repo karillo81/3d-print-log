@@ -4,7 +4,11 @@ import secrets
 from contextlib import contextmanager
 from werkzeug.security import generate_password_hash, check_password_hash
 
-DB_PATH = "prints.db"
+try:
+    import config_local
+    DB_PATH = getattr(config_local, "DB_PATH", "prints.db")
+except ImportError:
+    DB_PATH = "prints.db"
 
 SCHEMA_VERSION = "4"
 
