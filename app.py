@@ -377,6 +377,7 @@ def new_print():
     printers = db.get_all_printers()
     orders = db.get_all_orders()
     parts_grouped = db.get_all_parts_grouped()
+    spools = db.get_all_spools()
     parts_json = json.dumps([{"part_id": p["part_id"], "part_name": p["part_name"],
                               "order_pk": p["order_pk"]} for p in parts_grouped])
 
@@ -388,13 +389,14 @@ def new_print():
         started_at = request.form.get("started_at") or datetime.now().strftime("%Y-%m-%d %H:%M")
         printer_id = request.form.get("printer_id") or None
         order_id   = request.form.get("order_pk") or None
+        spool_id   = request.form.get("spool_id") or None
         part_ids   = [int(x) for x in request.form.getlist("part_id") if x]
 
         if not model_name:
             flash(_("Model name is required."), "error")
             return render_template("form.html", action="new", data=request.form,
                                    printers=printers, orders=orders, parts_json=parts_json,
-                                   current_part_ids=[])
+                                   spools=spools, current_part_ids=[])
 
         try:
             grams = float(grams) if grams else None
@@ -402,20 +404,22 @@ def new_print():
             flash(_("Grams must be a number."), "error")
             return render_template("form.html", action="new", data=request.form,
                                    printers=printers, orders=orders, parts_json=parts_json,
-                                   current_part_ids=[])
+                                   spools=spools, current_part_ids=[])
 
         printer_id = int(printer_id) if printer_id else None
         order_id = int(order_id) if order_id else None
+        spool_id = int(spool_id) if spool_id else None
 
         db.add_print(model_name, material, grams, notes, started_at,
-                     printer_id=printer_id, part_ids=part_ids, order_id=order_id)
+                     printer_id=printer_id, part_ids=part_ids, order_id=order_id,
+                     spool_id=spool_id)
         flash(_("Print '%(model_name)s' recorded.", model_name=model_name), "success")
         return redirect(url_for("prints_list"))
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     return render_template("form.html", action="new", data={"started_at": now},
                            printers=printers, orders=orders, parts_json=parts_json,
-                           current_part_ids=[])
+                           spools=spools, current_part_ids=[])
 
 
 @app.route("/print/<int:print_id>/edit", methods=["GET", "POST"])
@@ -429,6 +433,7 @@ def edit_print(print_id):
     printers = db.get_all_printers()
     orders = db.get_all_orders()
     parts_grouped = db.get_all_parts_grouped()
+    spools = db.get_all_spools()
     parts_json = json.dumps([{"part_id": p["part_id"], "part_name": p["part_name"],
                               "order_pk": p["order_pk"]} for p in parts_grouped])
 
@@ -441,13 +446,14 @@ def edit_print(print_id):
         finished_at = request.form.get("finished_at") or None
         printer_id  = request.form.get("printer_id") or None
         order_id    = request.form.get("order_pk") or None
+        spool_id    = request.form.get("spool_id") or None
         part_ids    = [int(x) for x in request.form.getlist("part_id") if x]
 
         if not model_name:
             flash(_("Model name is required."), "error")
             return render_template("form.html", action="edit", data=request.form,
                                    print_id=print_id, printers=printers, orders=orders,
-                                   parts_json=parts_json,
+                                   parts_json=parts_json, spools=spools,
                                    current_part_ids=db.get_part_ids_for_print(print_id))
 
         try:
@@ -456,7 +462,7 @@ def edit_print(print_id):
             flash(_("Grams must be a number."), "error")
             return render_template("form.html", action="edit", data=request.form,
                                    print_id=print_id, printers=printers, orders=orders,
-                                   parts_json=parts_json,
+                                   parts_json=parts_json, spools=spools,
                                    current_part_ids=db.get_part_ids_for_print(print_id))
 
         if status in ("done", "failed", "cancelled") and not finished_at:
@@ -464,19 +470,22 @@ def edit_print(print_id):
 
         printer_id = int(printer_id) if printer_id else None
         order_id = int(order_id) if order_id else None
+        spool_id = int(spool_id) if spool_id else None
 
         db.update_print(print_id, model_name, material, grams, notes, status, finished_at,
                         print_duration=record["print_duration"],
                         total_duration=record["total_duration"],
                         printer_id=printer_id, part_ids=part_ids, order_id=order_id,
-                        estimated_duration=record["estimated_duration"])
+                        estimated_duration=record["estimated_duration"],
+                        spool_id=spool_id)
         flash(_("Print '%(model_name)s' updated.", model_name=model_name), "success")
         return redirect(url_for("prints_list"))
 
     current_part_ids = db.get_part_ids_for_print(print_id)
     return render_template("form.html", action="edit", data=dict(record),
                            print_id=print_id, printers=printers, orders=orders,
-                           parts_json=parts_json, current_part_ids=current_part_ids)
+                           parts_json=parts_json, spools=spools,
+                           current_part_ids=current_part_ids)
 
 
 @app.route("/print/<int:print_id>/delete", methods=["POST"])
@@ -889,6 +898,172 @@ def admin_smtp_test():
     except Exception as e:
         flash(_("Failed to send test email: %(exc)s", exc=e), "error")
     return redirect(url_for("admin_smtp"))
+
+
+# ── Material / spool management ──────────────────────────────────────────
+
+MATERIAL_DEFAULTS = {
+    "PLA":    1.24,
+    "PETG":   1.27,
+    "ABS":    1.04,
+    "ASA":    1.07,
+    "TPU":    1.21,
+    "Nylon":  1.10,
+    "PC":     1.20,
+    "PVA":    1.23,
+    "HIPS":   1.03,
+}
+
+
+@app.route("/materials")
+@login_required
+def materials_list():
+    spools = db.get_all_spools()
+    return render_template("materials.html", spools=spools)
+
+
+@app.route("/material/new", methods=["GET", "POST"])
+@login_required
+def new_spool():
+    if request.method == "POST":
+        name              = request.form.get("name", "").strip()
+        brand             = request.form.get("brand", "").strip()
+        material          = request.form.get("material", "").strip()
+        color             = request.form.get("color", "").strip()
+        diameter_mm       = request.form.get("diameter_mm", "1.75")
+        density           = request.form.get("density_g_per_cm3", "1.24")
+        initial_weight_g  = request.form.get("initial_weight_g", "")
+        spool_weight_g    = request.form.get("spool_weight_g", "0")
+        notes             = request.form.get("notes", "").strip()
+
+        errors = []
+        if not name:
+            errors.append(_("Spool name is required."))
+        if not material:
+            errors.append(_("Material is required."))
+        try:
+            initial_weight_g = float(initial_weight_g)
+            if initial_weight_g <= 0 or initial_weight_g > 20000:
+                errors.append(_("Initial weight must be between 1 and 20000 g."))
+        except ValueError:
+            errors.append(_("Initial weight must be a number."))
+        try:
+            diameter_mm = float(diameter_mm)
+        except ValueError:
+            errors.append(_("Diameter must be a number."))
+        try:
+            density = float(density)
+        except ValueError:
+            errors.append(_("Density must be a number."))
+        try:
+            spool_weight_g = float(spool_weight_g) if spool_weight_g else 0.0
+        except ValueError:
+            spool_weight_g = 0.0
+
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template("material_form.html", action="new", data=request.form,
+                                   material_defaults=MATERIAL_DEFAULTS)
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        db.add_spool(name, brand, material, color, diameter_mm, density,
+                     initial_weight_g, spool_weight_g, notes, now)
+        flash(_("Spool '%(name)s' added.", name=name), "success")
+        return redirect(url_for("materials_list"))
+
+    return render_template("material_form.html", action="new", data={},
+                           material_defaults=MATERIAL_DEFAULTS)
+
+
+@app.route("/material/<int:spool_id>")
+@login_required
+def spool_detail(spool_id):
+    spool = db.get_spool(spool_id)
+    if not spool:
+        flash(_("Spool not found."), "error")
+        return redirect(url_for("materials_list"))
+    prints = db.get_prints_for_spool(spool_id)
+    return render_template("material_detail.html", spool=spool, prints=prints)
+
+
+@app.route("/material/<int:spool_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_spool(spool_id):
+    spool = db.get_spool(spool_id)
+    if not spool:
+        flash(_("Spool not found."), "error")
+        return redirect(url_for("materials_list"))
+
+    if request.method == "POST":
+        name              = request.form.get("name", "").strip()
+        brand             = request.form.get("brand", "").strip()
+        material          = request.form.get("material", "").strip()
+        color             = request.form.get("color", "").strip()
+        diameter_mm       = request.form.get("diameter_mm", "1.75")
+        density           = request.form.get("density_g_per_cm3", "1.24")
+        initial_weight_g  = request.form.get("initial_weight_g", "")
+        spool_weight_g    = request.form.get("spool_weight_g", "0")
+        remaining_weight_g = request.form.get("remaining_weight_g", "")
+        is_active         = "is_active" in request.form
+        notes             = request.form.get("notes", "").strip()
+
+        errors = []
+        if not name:
+            errors.append(_("Spool name is required."))
+        if not material:
+            errors.append(_("Material is required."))
+        try:
+            initial_weight_g = float(initial_weight_g)
+        except ValueError:
+            errors.append(_("Initial weight must be a number."))
+            initial_weight_g = spool["initial_weight_g"]
+        try:
+            remaining_weight_g = float(remaining_weight_g)
+            if remaining_weight_g < 0:
+                remaining_weight_g = 0.0
+        except ValueError:
+            errors.append(_("Remaining weight must be a number."))
+            remaining_weight_g = spool["remaining_weight_g"]
+        try:
+            diameter_mm = float(diameter_mm)
+        except ValueError:
+            errors.append(_("Diameter must be a number."))
+        try:
+            density = float(density)
+        except ValueError:
+            errors.append(_("Density must be a number."))
+        try:
+            spool_weight_g = float(spool_weight_g) if spool_weight_g else 0.0
+        except ValueError:
+            spool_weight_g = 0.0
+
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template("material_form.html", action="edit", data=request.form,
+                                   spool=spool, material_defaults=MATERIAL_DEFAULTS)
+
+        db.update_spool(spool_id, name, brand, material, color, diameter_mm, density,
+                        initial_weight_g, spool_weight_g, remaining_weight_g, is_active, notes)
+        flash(_("Spool '%(name)s' updated.", name=name), "success")
+        return redirect(url_for("materials_list"))
+
+    return render_template("material_form.html", action="edit", data=spool,
+                           spool=spool, material_defaults=MATERIAL_DEFAULTS)
+
+
+@app.route("/material/<int:spool_id>/delete", methods=["POST"])
+@login_required
+def delete_spool(spool_id):
+    spool = db.get_spool(spool_id)
+    if spool:
+        try:
+            db.delete_spool(spool_id)
+            flash(_("Spool '%(name)s' deleted.", name=spool["name"]), "success")
+        except ValueError as e:
+            flash(str(e), "error")
+    return redirect(url_for("materials_list"))
 
 
 if __name__ == "__main__":

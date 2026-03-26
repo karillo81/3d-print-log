@@ -668,3 +668,167 @@ msgstr "Žádné nepřiřazené tisky."
 
 msgid "No assigned prints yet."
 msgstr "Zatím žádné přiřazené tisky."
+
+#: materials / spools
+msgid "Materials"
+msgstr "Materiály"
+
+msgid "Spool Inventory"
+msgstr "Přehled cívek"
+
+msgid "Add Spool"
+msgstr "Přidat cívku"
+
+msgid "Edit Spool"
+msgstr "Upravit cívku"
+
+msgid "All Spools"
+msgstr "Všechny cívky"
+
+msgid "Spool"
+msgstr "Cívka"
+
+msgid "Brand"
+msgstr "Výrobce"
+
+msgid "Color"
+msgstr "Barva"
+
+msgid "Diameter (mm)"
+msgstr "Průměr (mm)"
+
+msgid "Density (g/cm³)"
+msgstr "Hustota (g/cm³)"
+
+msgid "Net filament weight (g)"
+msgstr "Čistá hmotnost filamentu (g)"
+
+msgid "Filament only, excluding the empty spool — max 20 000 g"
+msgstr "Pouze filament bez cívky — max 20 000 g"
+
+msgid "Empty spool weight (g)"
+msgstr "Hmotnost prázdné cívky (g)"
+
+msgid "Tare weight of the empty spool (optional)"
+msgstr "Tára prázdné cívky (nepovinné)"
+
+msgid "Remaining filament weight (g)"
+msgstr "Zbývající hmotnost filamentu (g)"
+
+msgid "Edit to correct after weighing the spool"
+msgstr "Upravte po zvážení cívky"
+
+msgid "Active (available for new prints)"
+msgstr "Aktivní (k dispozici pro nové tisky)"
+
+msgid "Drying time, storage conditions, etc."
+msgstr "Čas sušení, podmínky skladování apod."
+
+msgid "Spool name"
+msgstr "Název cívky"
+
+msgid "e.g. Prusament PLA Galaxy Black"
+msgstr "např. Prusament PLA Galaxy Black"
+
+msgid "e.g. Prusament, Polymaker"
+msgstr "např. Prusament, Polymaker"
+
+msgid "e.g. Black, Galaxy Silver"
+msgstr "např. Černá, Stříbrná galaxie"
+
+msgid "— select —"
+msgstr "— vyberte —"
+
+msgid "Other"
+msgstr "Jiný"
+
+msgid "Custom material"
+msgstr "Vlastní materiál"
+
+msgid "e.g. Carbon-PETG"
+msgstr "např. Carbon-PETG"
+
+msgid "of filament"
+msgstr "filamentu"
+
+msgid "Initial (g)"
+msgstr "Počáteční (g)"
+
+msgid "Remaining (g)"
+msgstr "Zbývá (g)"
+
+msgid "Remaining (m)"
+msgstr "Zbývá (m)"
+
+msgid "Prints"
+msgstr "Tisky"
+
+msgid "active"
+msgstr "aktivní"
+
+msgid "inactive"
+msgstr "neaktivní"
+
+msgid "Initial weight"
+msgstr "Počáteční hmotnost"
+
+msgid "Remaining weight"
+msgstr "Zbývající hmotnost"
+
+msgid "Remaining length"
+msgstr "Zbývající délka"
+
+msgid "Used"
+msgstr "Spotřebováno"
+
+msgid "Prints using this spool"
+msgstr "Tisky s touto cívkou"
+
+msgid "No spools recorded yet."
+msgstr "Zatím žádné cívky."
+
+msgid "No prints linked to this spool yet."
+msgstr "K této cívce zatím nejsou přiřazeny žádné tisky."
+
+msgid "— no spool —"
+msgstr "— bez cívky —"
+
+msgid "Spool not found."
+msgstr "Cívka nebyla nalezena."
+
+msgid "Spool name is required."
+msgstr "Název cívky je povinný."
+
+msgid "Material is required."
+msgstr "Materiál je povinný."
+
+msgid "Initial weight must be between 1 and 20000 g."
+msgstr "Počáteční hmotnost musí být mezi 1 a 20 000 g."
+
+msgid "Initial weight must be a number."
+msgstr "Počáteční hmotnost musí být číslo."
+
+msgid "Remaining weight must be a number."
+msgstr "Zbývající hmotnost musí být číslo."
+
+msgid "Diameter must be a number."
+msgstr "Průměr musí být číslo."
+
+msgid "Density must be a number."
+msgstr "Hustota musí být číslo."
+
+#, python-format
+msgid "Spool '%(name)s' added."
+msgstr "Cívka „%(name)s" byla přidána."
+
+#, python-format
+msgid "Spool '%(name)s' updated."
+msgstr "Cívka „%(name)s" byla aktualizována."
+
+#, python-format
+msgid "Spool '%(name)s' deleted."
+msgstr "Cívka „%(name)s" byla smazána."
+
+#, python-format
+msgid "Delete spool %(name)s?"
+msgstr "Smazat cívku %(name)s?"

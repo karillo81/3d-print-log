@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Spool') }}: {{ spool.name }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="order-header">
+      <div>
+        <h2>{{ spool.name }}</h2>
+        {% if spool.brand %}<p style="margin:2px 0; color:#6b7280;">{{ spool.brand }}</p>{% endif %}
+        <span class="badge {{ 'badge-done' if spool.is_active else 'badge-cancelled' }}">
+          {{ _('active') if spool.is_active else _('inactive') }}
+        </span>
+        {% if spool.notes %}<p class="order-notes">{{ spool.notes }}</p>{% endif %}
+      </div>
+      <div class="order-header-actions">
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('edit_spool', spool_id=spool.id) }}">{{ _('Edit Spool') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('materials_list') }}">{{ _('All Spools') }}</a>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:16px; margin-bottom:28px;">
+      <div class="stat-card">
+        <div class="stat-value">{{ spool.material }}</div>
+        <div class="stat-label">{{ _('Material') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ spool.color or '—' }}</div>
+        <div class="stat-label">{{ _('Color') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ spool.initial_weight_g | int }} g</div>
+        <div class="stat-label">{{ _('Initial weight') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" {% if spool.pct_remaining < 10 %}style="color:#ef4444"{% elif spool.pct_remaining < 25 %}style="color:#d97706"{% endif %}>
+          {{ '%.0f' | format(spool.remaining_weight_g) }} g
+        </div>
+        <div class="stat-label">{{ _('Remaining weight') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" {% if spool.pct_remaining < 10 %}style="color:#ef4444"{% elif spool.pct_remaining < 25 %}style="color:#d97706"{% endif %}>
+          {{ spool.remaining_length_m }} m
+        </div>
+        <div class="stat-label">{{ _('Remaining length') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ spool.used_weight_g }} g</div>
+        <div class="stat-label">{{ _('Used') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ spool.pct_remaining }}%</div>
+        <div class="stat-label">{{ _('% remaining') }}</div>
+      </div>
+    </div>
+
+    <div class="progress-bar-container" style="margin-bottom:28px;">
+      <div class="progress-bar" style="width:{{ [spool.pct_remaining, 100]|min }}%;
+           background:{% if spool.pct_remaining < 10 %}#ef4444{% elif spool.pct_remaining < 25 %}#d97706{% else %}#10b981{% endif %};">
+      </div>
+    </div>
+
+    <h3>{{ _('Prints using this spool') }} ({{ prints | length }})</h3>
+
+    {% if prints %}
+    <table class="prints-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Model / File') }}</th>
+          <th>{{ _('Status') }}</th>
+          <th>{{ _('Grams used') }}</th>
+          <th>{{ _('Printer') }}</th>
+          <th>{{ _('Order') }}</th>
+          <th>{{ _('Started') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in prints %}
+        <tr>
+          <td>{{ p.id }}</td>
+          <td class="model-name">
+            <a href="{{ url_for('edit_print', print_id=p.id) }}">{{ p.model_name }}</a>
+          </td>
+          <td><span class="badge badge-{{ p.status }}">{{ p.status | replace('_', ' ') }}</span></td>
+          <td>{{ p.grams or '—' }}</td>
+          <td>{{ p.printer_name or '—' }}</td>
+          <td>{{ p.order_id or '—' }}</td>
+          <td class="timestamp">{{ p.started_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">{{ _('No prints linked to this spool yet.') }}</p>
+    {% endif %}
+{% endblock %}

@@ -1,3 +1,4 @@
+import math
 import sqlite3
 import secrets
 from contextlib import contextmanager
@@ -5,7 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 DB_PATH = "prints.db"
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 
 @contextmanager
@@ -109,6 +110,25 @@ def init_db():
                 )
             """)
 
+        # ── New table (v4): spool/material inventory ──────────────────
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS spools (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                name                TEXT    NOT NULL,
+                brand               TEXT    DEFAULT '',
+                material            TEXT    NOT NULL,
+                color               TEXT    DEFAULT '',
+                diameter_mm         REAL    NOT NULL DEFAULT 1.75,
+                density_g_per_cm3   REAL    NOT NULL DEFAULT 1.24,
+                initial_weight_g    REAL    NOT NULL,
+                spool_weight_g      REAL    NOT NULL DEFAULT 0,
+                remaining_weight_g  REAL    NOT NULL,
+                is_active           INTEGER NOT NULL DEFAULT 1,
+                notes               TEXT    DEFAULT '',
+                created_at          TEXT    NOT NULL
+            )
+        """)
+
         # ── Migrate prints table if needed ──────────────────────────
         for col, definition in [
             ("print_duration",    "INTEGER"),
@@ -117,6 +137,7 @@ def init_db():
             ("part_id",           "INTEGER"),   # legacy — kept for compat, no longer used
             ("estimated_duration","INTEGER"),
             ("order_id",          "INTEGER"),   # v3: direct FK to orders
+            ("spool_id",          "INTEGER REFERENCES spools(id)"),  # v4: material spool
         ]:
             if not _column_exists(db, "prints", col):
                 db.execute(f"ALTER TABLE prints ADD COLUMN {col} {definition}")
@@ -131,15 +152,16 @@ def init_db():
 # ── Print operations ──────────────────────────────────────────────────
 
 def add_print(model_name, material, grams, notes, started_at,
-              printer_id=None, part_ids=None, order_id=None, estimated_duration=None):
+              printer_id=None, part_ids=None, order_id=None, estimated_duration=None,
+              spool_id=None):
     with get_db() as db:
         cur = db.execute(
             """INSERT INTO prints
                (model_name, material, grams, notes, started_at, status,
-                printer_id, order_id, estimated_duration)
-               VALUES (?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)""",
+                printer_id, order_id, estimated_duration, spool_id)
+               VALUES (?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?)""",
             (model_name, material, grams or None, notes, started_at,
-             printer_id, order_id, estimated_duration),
+             printer_id, order_id, estimated_duration, spool_id),
         )
         print_id = cur.lastrowid
         for pid in (part_ids or []):
@@ -191,19 +213,24 @@ def get_part_ids_for_print(print_id):
         return [r["part_id"] for r in rows]
 
 
+_TERMINAL_STATUSES = {"done", "failed", "cancelled"}
+
+
 def update_print(print_id, model_name, material, grams, notes, status, finished_at,
                  print_duration=None, total_duration=None, printer_id=None,
-                 part_ids=None, order_id=None, estimated_duration=None):
+                 part_ids=None, order_id=None, estimated_duration=None, spool_id=None):
     with get_db() as db:
+        old = db.execute("SELECT status, spool_id, grams FROM prints WHERE id=?", (print_id,)).fetchone()
+        effective_spool_id = spool_id if spool_id is not None else (old["spool_id"] if old else None)
         db.execute(
             """UPDATE prints
                SET model_name=?, material=?, grams=?, notes=?, status=?, finished_at=?,
                    print_duration=?, total_duration=?, printer_id=?, order_id=?,
-                   estimated_duration=?
+                   estimated_duration=?, spool_id=?
                WHERE id=?""",
             (model_name, material, grams or None, notes, status, finished_at or None,
              print_duration, total_duration, printer_id, order_id,
-             estimated_duration, print_id),
+             estimated_duration, effective_spool_id, print_id),
         )
         db.execute("DELETE FROM print_parts WHERE print_id = ?", (print_id,))
         for pid in (part_ids or []):
@@ -211,16 +238,31 @@ def update_print(print_id, model_name, material, grams, notes, status, finished_
                 "INSERT OR IGNORE INTO print_parts (print_id, part_id) VALUES (?, ?)",
                 (print_id, pid),
             )
+        # Auto-deduct from spool on terminal status transition
+        if (old and old["status"] == "in_progress" and status in _TERMINAL_STATUSES
+                and effective_spool_id and grams):
+            db.execute(
+                "UPDATE spools SET remaining_weight_g = MAX(0, remaining_weight_g - ?) WHERE id=?",
+                (grams, effective_spool_id),
+            )
 
 
 def update_print_from_moonraker(print_id, status, finished_at, grams, print_duration, total_duration):
     with get_db() as db:
+        old = db.execute("SELECT status, spool_id FROM prints WHERE id=?", (print_id,)).fetchone()
         db.execute(
             """UPDATE prints
                SET status=?, finished_at=?, grams=?, print_duration=?, total_duration=?
                WHERE id=?""",
             (status, finished_at, grams, print_duration, total_duration, print_id),
         )
+        # Auto-deduct from spool on terminal status transition
+        if (old and old["status"] == "in_progress" and status in _TERMINAL_STATUSES
+                and old["spool_id"] and grams):
+            db.execute(
+                "UPDATE spools SET remaining_weight_g = MAX(0, remaining_weight_g - ?) WHERE id=?",
+                (grams, old["spool_id"]),
+            )
 
 
 def find_inprogress_by_name(model_name):
@@ -299,7 +341,104 @@ def get_stats():
         }
 
 
-# ── Printer operations ────────────────────────────────────────────────
+# ── Spool / material operations ───────────────────────────────────────
+
+def _calc_length_m(weight_g, density_g_per_cm3, diameter_mm):
+    """Return filament length in metres for a given weight."""
+    if not weight_g or not density_g_per_cm3 or not diameter_mm:
+        return 0.0
+    r_cm = (diameter_mm / 2.0) / 10.0
+    area_cm2 = math.pi * r_cm ** 2
+    return round((weight_g / density_g_per_cm3) / area_cm2 / 100.0, 1)
+
+
+def _enrich_spool(row):
+    """Convert a sqlite3.Row for spools into a plain dict with computed fields."""
+    d = dict(row)
+    d["initial_length_m"] = _calc_length_m(
+        d["initial_weight_g"], d["density_g_per_cm3"], d["diameter_mm"]
+    )
+    d["remaining_length_m"] = _calc_length_m(
+        d["remaining_weight_g"], d["density_g_per_cm3"], d["diameter_mm"]
+    )
+    d["used_weight_g"] = round(d["initial_weight_g"] - d["remaining_weight_g"], 1)
+    if d["initial_weight_g"] > 0:
+        d["pct_remaining"] = round(d["remaining_weight_g"] / d["initial_weight_g"] * 100, 1)
+    else:
+        d["pct_remaining"] = 0.0
+    return d
+
+
+def add_spool(name, brand, material, color, diameter_mm, density_g_per_cm3,
+              initial_weight_g, spool_weight_g, notes, created_at):
+    with get_db() as db:
+        cur = db.execute(
+            """INSERT INTO spools
+               (name, brand, material, color, diameter_mm, density_g_per_cm3,
+                initial_weight_g, spool_weight_g, remaining_weight_g, notes, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (name, brand, material, color, diameter_mm, density_g_per_cm3,
+             initial_weight_g, spool_weight_g, initial_weight_g, notes, created_at),
+        )
+        return cur.lastrowid
+
+
+def get_spool(spool_id):
+    with get_db() as db:
+        row = db.execute("SELECT * FROM spools WHERE id=?", (spool_id,)).fetchone()
+        return _enrich_spool(row) if row else None
+
+
+def get_all_spools():
+    with get_db() as db:
+        rows = db.execute(
+            """SELECT s.*,
+                      COUNT(p.id) AS print_count
+               FROM spools s
+               LEFT JOIN prints p ON p.spool_id = s.id
+               GROUP BY s.id
+               ORDER BY s.is_active DESC, s.name"""
+        ).fetchall()
+        return [_enrich_spool(r) for r in rows]
+
+
+def update_spool(spool_id, name, brand, material, color, diameter_mm, density_g_per_cm3,
+                 initial_weight_g, spool_weight_g, remaining_weight_g, is_active, notes):
+    with get_db() as db:
+        db.execute(
+            """UPDATE spools
+               SET name=?, brand=?, material=?, color=?, diameter_mm=?,
+                   density_g_per_cm3=?, initial_weight_g=?, spool_weight_g=?,
+                   remaining_weight_g=?, is_active=?, notes=?
+               WHERE id=?""",
+            (name, brand, material, color, diameter_mm, density_g_per_cm3,
+             initial_weight_g, spool_weight_g, remaining_weight_g, int(is_active), notes,
+             spool_id),
+        )
+
+
+def delete_spool(spool_id):
+    with get_db() as db:
+        count = db.execute(
+            "SELECT COUNT(*) FROM prints WHERE spool_id=?", (spool_id,)
+        ).fetchone()[0]
+        if count > 0:
+            raise ValueError(f"Cannot delete spool: {count} print(s) reference it.")
+        db.execute("DELETE FROM spools WHERE id=?", (spool_id,))
+
+
+def get_prints_for_spool(spool_id):
+    with get_db() as db:
+        return db.execute(
+            """SELECT p.*, pr.name AS printer_name,
+                      o.order_id, o.order_name
+               FROM prints p
+               LEFT JOIN printers pr ON p.printer_id = pr.id
+               LEFT JOIN orders    o  ON p.order_id   = o.id
+               WHERE p.spool_id = ?
+               ORDER BY p.started_at DESC""",
+            (spool_id,),
+        ).fetchall()
 
 def add_printer(name, moonraker_url, created_at):
     with get_db() as db:

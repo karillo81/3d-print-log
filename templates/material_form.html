@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}{% if action == 'edit' %}{{ _('Edit Spool') }}{% else %}{{ _('Add Spool') }}{% endif %} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div class="form-card" style="max-width:680px;">
+      <h2>{% if action == 'edit' %}{{ _('Edit Spool') }} — {{ spool.name }}{% else %}{{ _('Add Spool') }}{% endif %}</h2>
+
+      <form method="post" action="{{ url_for('edit_spool', spool_id=spool.id) if action == 'edit' else url_for('new_spool') }}">
+
+        <div class="form-group">
+          <label for="name">{{ _('Spool name') }} <span class="required">*</span></label>
+          <input id="name" name="name" type="text" required
+                 value="{{ data.name or '' }}"
+                 placeholder="{{ _('e.g. Prusament PLA Galaxy Black') }}">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="brand">{{ _('Brand') }}</label>
+            <input id="brand" name="brand" type="text"
+                   value="{{ data.brand or '' }}"
+                   list="brand-list" placeholder="{{ _('e.g. Prusament, Polymaker') }}">
+            <datalist id="brand-list">
+              <option value="Prusament">
+              <option value="Polymaker">
+              <option value="Bambu Lab">
+              <option value="Overture">
+              <option value="eSUN">
+              <option value="Fiberlogy">
+              <option value="Fillamentum">
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="color">{{ _('Color') }}</label>
+            <input id="color" name="color" type="text"
+                   value="{{ data.color or '' }}" placeholder="{{ _('e.g. Black, Galaxy Silver') }}">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="material">{{ _('Material') }} <span class="required">*</span></label>
+            <select id="material" name="material" required onchange="updateDensity(this.value)">
+              <option value="">{{ _('— select —') }}</option>
+              {% for m in ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'Nylon', 'PC', 'PVA', 'HIPS'] %}
+              <option value="{{ m }}" {% if (data.material or '') == m %}selected{% endif %}>{{ m }}</option>
+              {% endfor %}
+              <option value="other" {% if data.material and data.material not in ['PLA','PETG','ABS','ASA','TPU','Nylon','PC','PVA','HIPS'] %}selected{% endif %}>{{ _('Other') }}</option>
+            </select>
+          </div>
+          <div class="form-group" id="material-other-wrap" style="display:none;">
+            <label for="material_other">{{ _('Custom material') }}</label>
+            <input id="material_other" type="text" placeholder="{{ _('e.g. Carbon-PETG') }}"
+                   value="{% if data.material and data.material not in ['PLA','PETG','ABS','ASA','TPU','Nylon','PC','PVA','HIPS'] %}{{ data.material }}{% endif %}">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="diameter_mm">{{ _('Diameter (mm)') }}</label>
+            <select id="diameter_mm" name="diameter_mm">
+              <option value="1.75" {% if (data.diameter_mm or 1.75)|float == 1.75 %}selected{% endif %}>1.75 mm</option>
+              <option value="2.85" {% if (data.diameter_mm or 1.75)|float == 2.85 %}selected{% endif %}>2.85 mm</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="density_g_per_cm3">{{ _('Density (g/cm³)') }}</label>
+            <input id="density_g_per_cm3" name="density_g_per_cm3" type="number"
+                   min="0.5" max="5" step="0.01"
+                   value="{{ data.density_g_per_cm3 or '1.24' }}">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="initial_weight_g">{{ _('Net filament weight (g)') }} <span class="required">*</span></label>
+            <input id="initial_weight_g" name="initial_weight_g" type="number"
+                   min="1" max="20000" step="1" required
+                   value="{{ data.initial_weight_g or '' }}"
+                   placeholder="{{ _('e.g. 1000') }}"
+                   oninput="updateLengthPreview()">
+            <small>{{ _('Filament only, excluding the empty spool — max 20 000 g') }}</small>
+          </div>
+          <div class="form-group">
+            <label for="spool_weight_g">{{ _('Empty spool weight (g)') }}</label>
+            <input id="spool_weight_g" name="spool_weight_g" type="number"
+                   min="0" max="1000" step="1"
+                   value="{{ data.spool_weight_g or '0' }}"
+                   placeholder="0">
+            <small>{{ _('Tare weight of the empty spool (optional)') }}</small>
+          </div>
+        </div>
+
+        {% if action == 'edit' %}
+        <div class="form-group">
+          <label for="remaining_weight_g">{{ _('Remaining filament weight (g)') }} <span class="required">*</span></label>
+          <input id="remaining_weight_g" name="remaining_weight_g" type="number"
+                 min="0" max="20000" step="0.1" required
+                 value="{{ '%.1f' | format(data.remaining_weight_g) if data.remaining_weight_g is not none else '' }}"
+                 oninput="updateLengthPreview()">
+          <small>{{ _('Edit to correct after weighing the spool') }}</small>
+        </div>
+        {% endif %}
+
+        <div id="length-preview" class="form-group" style="background:#f3f4f6; border-radius:6px; padding:10px 14px; display:none;">
+          <span id="length-preview-text" style="color:#6b7280; font-size:.9em;"></span>
+        </div>
+
+        {% if action == 'edit' %}
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="is_active" {% if data.is_active or data.is_active is none %}checked{% endif %}>
+            {{ _('Active (available for new prints)') }}
+          </label>
+        </div>
+        {% endif %}
+
+        <div class="form-group">
+          <label for="notes">{{ _('Notes') }}</label>
+          <textarea id="notes" name="notes" rows="2"
+                    placeholder="{{ _('Drying time, storage conditions, etc.') }}">{{ data.notes or '' }}</textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">
+            {% if action == 'edit' %}{{ _('Save changes') }}{% else %}{{ _('Add Spool') }}{% endif %}
+          </button>
+          <a class="btn btn-secondary" href="{{ url_for('materials_list') }}">{{ _('Cancel') }}</a>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      var MATERIAL_DEFAULTS = {{ material_defaults | tojson }};
+
+      function updateDensity(mat) {
+        var wrap = document.getElementById('material-other-wrap');
+        if (mat === 'other') {
+          wrap.style.display = 'block';
+          document.querySelector('[name=material]').setAttribute('data-custom', '1');
+        } else {
+          wrap.style.display = 'none';
+          document.querySelector('[name=material]').removeAttribute('data-custom');
+        }
+        if (MATERIAL_DEFAULTS[mat]) {
+          document.getElementById('density_g_per_cm3').value = MATERIAL_DEFAULTS[mat];
+        }
+        updateLengthPreview();
+      }
+
+      // Patch material select: on submit, replace value with custom text if 'other'
+      document.querySelector('form').addEventListener('submit', function() {
+        var sel = document.getElementById('material');
+        var other = document.getElementById('material_other');
+        if (sel.value === 'other' && other.value.trim()) {
+          sel.value = other.value.trim();
+        }
+      });
+
+      function updateLengthPreview() {
+        var wField = document.getElementById('remaining_weight_g') || document.getElementById('initial_weight_g');
+        var weight = parseFloat(wField ? wField.value : 0);
+        var density = parseFloat(document.getElementById('density_g_per_cm3').value || 1.24);
+        var diam = parseFloat(document.getElementById('diameter_mm').value || 1.75);
+        var preview = document.getElementById('length-preview');
+        var previewText = document.getElementById('length-preview-text');
+        if (!weight || !density || !diam) { preview.style.display = 'none'; return; }
+        var r_cm = (diam / 2) / 10;
+        var area = Math.PI * r_cm * r_cm;
+        var length_m = (weight / density) / area / 100;
+        previewText.textContent = '≈ ' + length_m.toFixed(1) + ' m {{ _("of filament") }}';
+        preview.style.display = 'block';
+      }
+
+      // Init on load
+      updateDensity(document.getElementById('material').value);
+      {% if action == 'edit' %}updateLengthPreview();{% endif %}
+    </script>
+{% endblock %}

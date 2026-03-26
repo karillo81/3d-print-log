@@ -61,6 +61,21 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label for="spool_id">{{ _('Spool') }}</label>
+          <select id="spool_id" name="spool_id">
+            <option value="">{{ _('— no spool —') }}</option>
+            {% for s in spools %}
+            <option value="{{ s.id }}" {% if (data.spool_id or '')|string == s.id|string %}selected{% endif %}
+                    {% if not s.is_active %}style="color:#9ca3af"{% endif %}>
+              {{ s.name }} — {{ s.material }}{% if s.color %} {{ s.color }}{% endif %}
+              ({{ '%.0f' | format(s.remaining_weight_g) }}g / {{ s.remaining_length_m }}m)
+              {% if not s.is_active %} [{{ _('inactive') }}]{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
         <div class="form-group" id="form-parts-section" style="display:none;">
           <label>{{ _('Parts') }}</label>
           <div id="form-parts-checkboxes" style="display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #d1d5db; border-radius:6px; min-height:40px;"></div>

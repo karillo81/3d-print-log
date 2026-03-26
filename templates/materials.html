@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Materials') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+      <h2 style="margin:0;">{{ _('Spool Inventory') }}</h2>
+      <a class="btn btn-primary" href="{{ url_for('new_spool') }}">{{ _('Add Spool') }}</a>
+    </div>
+
+    {% if not spools %}
+      <p class="empty">{{ _('No spools recorded yet.') }}</p>
+    {% else %}
+    <table class="prints-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ _('Name') }}<br><input class="col-filter" placeholder="{{ _('filter…') }}"></th>
+          <th>{{ _('Material') }}<br><input class="col-filter" placeholder="{{ _('filter…') }}"></th>
+          <th>{{ _('Color') }}</th>
+          <th>{{ _('Initial (g)') }}</th>
+          <th>{{ _('Remaining (g)') }}</th>
+          <th>{{ _('Remaining (m)') }}</th>
+          <th>{{ _('% left') }}</th>
+          <th>{{ _('Prints') }}</th>
+          <th>{{ _('Status') }}</th>
+          <th>{{ _('Actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in spools %}
+        <tr>
+          <td>{{ s.id }}</td>
+          <td class="model-name"><a href="{{ url_for('spool_detail', spool_id=s.id) }}">{{ s.name }}</a>{% if s.brand %} <small class="text-muted">{{ s.brand }}</small>{% endif %}</td>
+          <td>{{ s.material }}</td>
+          <td>{{ s.color or '—' }}</td>
+          <td>{{ s.initial_weight_g | int }}</td>
+          <td>
+            <span {% if s.pct_remaining < 10 %}style="color:#ef4444;font-weight:600"{% elif s.pct_remaining < 25 %}style="color:#d97706;font-weight:600"{% endif %}>
+              {{ '%.0f' | format(s.remaining_weight_g) }}
+            </span>
+          </td>
+          <td>{{ s.remaining_length_m }}</td>
+          <td>
+            <div class="progress-bar-wrap" title="{{ s.pct_remaining }}%">
+              <div class="progress-bar-fill" style="width:{{ [s.pct_remaining, 100]|min }}%;
+                background:{% if s.pct_remaining < 10 %}#ef4444{% elif s.pct_remaining < 25 %}#d97706{% else %}#10b981{% endif %};">
+              </div>
+            </div>
+            {{ s.pct_remaining }}%
+          </td>
+          <td>{{ s.print_count }}</td>
+          <td><span class="badge {{ 'badge-done' if s.is_active else 'badge-cancelled' }}">{{ _('active') if s.is_active else _('inactive') }}</span></td>
+          <td class="actions">
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_spool', spool_id=s.id) }}">{{ _('Edit') }}</a>
+            <form method="post" action="{{ url_for('delete_spool', spool_id=s.id) }}"
+                  onsubmit="return confirm('{{ _('Delete spool %(name)s?', name=s.name) }}')">
+              <button class="btn btn-sm btn-danger" type="submit">{{ _('Delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <style>
+      .progress-bar-wrap { display:inline-block; width:70px; height:10px; background:#e5e7eb; border-radius:999px; vertical-align:middle; margin-right:4px; }
+      .progress-bar-fill  { height:100%; border-radius:999px; transition:width .3s; }
+      .text-muted { color:#9ca3af; font-size:.85em; }
+    </style>
+{% endblock %}
