@@ -14,6 +14,7 @@
       <nav class="header-nav">
         <a class="btn btn-secondary btn-sm" href="{{ url_for('index') }}">{{ _('Orders') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('prints_list') }}">{{ _('Prints') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('schedule') }}">{{ _('Schedule') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('materials_list') }}">{{ _('Materials') }}</a>
         {% if current_user.is_admin %}
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_printers') }}">{{ _('Printers') }}</a>

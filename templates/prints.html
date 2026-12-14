@@ -33,7 +33,7 @@
         {% for p in unassigned %}
         <tr style="background: #fffbeb;">
           <td>{{ p.id }}</td>
-          <td class="model-name">{{ p.model_name }}</td>
+          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}</td>
           <td>{{ p.printer_name or '—' }}</td>
           <td>{{ p.material or '—' }}</td>
           <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
@@ -92,7 +92,7 @@
         {% for p in assigned %}
         <tr>
           <td>{{ p.id }}</td>
-          <td class="model-name">{{ p.model_name }}</td>
+          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}</td>
           <td>{{ p.order_id or '—' }}</td>
           <td>{{ p.part_names or '—' }}</td>
           <td>{{ p.printer_name or '—' }}</td>

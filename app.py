@@ -1,4 +1,5 @@
 import json
+import re
 import smtplib
 import ssl
 from email.mime.text import MIMEText
@@ -496,6 +497,64 @@ def delete_print(print_id):
         db.delete_print(print_id)
         flash(_("Print '%(model_name)s' deleted.", model_name=record["model_name"]), "success")
     return redirect(url_for("prints_list"))
+
+
+# ── Schedule calendar ─────────────────────────────────────────────────────
+
+SCHEDULE_FIELDS = ("id", "model_name", "material", "status", "printer_id", "printer_name",
+                   "order_id", "part_names", "started_at", "estimated_duration",
+                   "print_duration", "planned_start", "planned_duration", "color")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _schedule_item(row):
+    return {k: row[k] for k in SCHEDULE_FIELDS}
+
+
+@app.route("/schedule")
+@login_required
+def schedule():
+    prints = [_schedule_item(p) for p in db.get_all_prints()]
+    used_printer_ids = {p["printer_id"] for p in prints if p["planned_start"]}
+    printers = [{"id": pr["id"], "name": pr["name"]} for pr in db.get_all_printers()
+                if pr["is_active"] or pr["id"] in used_printer_ids]
+    return render_template("schedule.html", prints=prints, printers=printers)
+
+
+@app.route("/api/schedule/<int:print_id>", methods=["POST"])
+@login_required
+def api_schedule(print_id):
+    if not db.get_print(print_id):
+        return jsonify({"ok": False, "error": _("Print not found.")}), 404
+
+    data = request.get_json(silent=True) or {}
+    fields = {}
+    try:
+        if "planned_start" in data:
+            start = data["planned_start"]
+            if start:
+                start = datetime.strptime(start, "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M")
+            fields["planned_start"] = start or None
+        if "printer_id" in data:
+            printer_id = int(data["printer_id"]) if data["printer_id"] else None
+            if printer_id and not db.get_printer(printer_id):
+                raise ValueError("unknown printer")
+            fields["printer_id"] = printer_id
+        if "planned_duration" in data:
+            dur = int(data["planned_duration"]) if data["planned_duration"] else None
+            if dur is not None and not (60 <= dur <= 30 * 86400):
+                raise ValueError("duration out of range")
+            fields["planned_duration"] = dur
+        if "color" in data:
+            color = data["color"] or None
+            if color and not COLOR_RE.match(color):
+                raise ValueError("invalid color")
+            fields["color"] = color
+    except (TypeError, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+    db.update_print_schedule(print_id, **fields)
+    return jsonify({"ok": True, "print": _schedule_item(db.get_print(print_id))})
 
 
 # ── Unassigned prints + assignment ────────────────────────────────────────

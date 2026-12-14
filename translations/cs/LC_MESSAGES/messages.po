@@ -832,3 +832,72 @@ msgstr "Cívka „%(name)s" byla smazána."
 #, python-format
 msgid "Delete spool %(name)s?"
 msgstr "Smazat cívku %(name)s?"
+
+msgid "Schedule"
+msgstr "Plánování"
+
+msgid "Unscheduled prints"
+msgstr "Nenaplánované tisky"
+
+msgid "Search…"
+msgstr "Hledat…"
+
+msgid "Show finished"
+msgstr "Zobrazit dokončené"
+
+msgid "Drag a print onto a printer row. Drag a block back here to unschedule it. Click to change colour."
+msgstr "Přetáhněte tisk na řádek tiskárny. Blok přetažený zpět sem se z kalendáře odebere. Kliknutím změníte barvu."
+
+msgid "Today"
+msgstr "Dnes"
+
+msgid "Days"
+msgstr "Dny"
+
+msgid "Zoom"
+msgstr "Přiblížení"
+
+msgid "No printers yet. Add a printer in the Printers section first."
+msgstr "Zatím žádné tiskárny. Nejdříve přidejte tiskárnu v sekci Tiskárny."
+
+msgid "Start"
+msgstr "Začátek"
+
+msgid "End"
+msgstr "Konec"
+
+msgid "Length"
+msgstr "Délka"
+
+msgid "estimate"
+msgstr "odhad"
+
+msgid "actual"
+msgstr "skutečnost"
+
+msgid "manual"
+msgstr "ručně"
+
+msgid "default"
+msgstr "výchozí"
+
+msgid "Colour"
+msgstr "Barva"
+
+msgid "No colour"
+msgstr "Bez barvy"
+
+msgid "Reset length"
+msgstr "Obnovit délku"
+
+msgid "Remove from calendar"
+msgstr "Odebrat z kalendáře"
+
+msgid "No prints to schedule."
+msgstr "Žádné tisky k naplánování."
+
+msgid "Saving failed:"
+msgstr "Uložení selhalo:"
+
+msgid "Overlaps another print on this printer"
+msgstr "Překrývá se s jiným tiskem na této tiskárně"

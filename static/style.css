@@ -347,3 +347,156 @@ input.col-filter {
 }
 input.col-filter::placeholder { color: rgba(255,255,255,0.45); }
 input.col-filter:focus { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.15); }
+
+/* ── Schedule calendar ───────────────────────────────────── */
+body.wide main { max-width: none; }
+.sched-layout { display: flex; gap: 16px; align-items: flex-start; }
+.sched-sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  background: #fff;
+  border-radius: 8px;
+  padding: 14px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  position: sticky;
+  top: 16px;
+  border: 2px dashed transparent;
+}
+.sched-sidebar.drop-target { border-color: #2563eb; background: #eff6ff; }
+.sched-sidebar h3 { font-size: 15px; margin-bottom: 10px; }
+.sched-sidebar h3 span { font-weight: 400; color: #6b7280; font-size: 13px; }
+.sched-sidebar .checkbox-label { margin: 8px 0; }
+.sched-hint { color: #6b7280; font-size: 12px; margin-bottom: 10px; }
+.sched-input {
+  padding: 5px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #fff;
+}
+.sched-sidebar .sched-input { width: 100%; }
+
+.pool-item {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-left: 5px solid #3b82f6;
+  border-radius: 6px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.pool-item:hover { background: #eef2ff; }
+.pool-title { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pool-meta  { font-size: 11px; color: #6b7280; margin-top: 2px; }
+
+.sched-main { flex: 1; min-width: 0; }
+.sched-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.sched-toolbar label { font-size: 13px; color: #374151; display: flex; gap: 6px; align-items: center; }
+.sched-spacer { flex: 1; }
+
+.sched-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 170px);
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.sched-grid { display: inline-block; min-width: 100%; }
+.sched-head { display: flex; position: sticky; top: 0; z-index: 4; background: #1a1a2e; color: #fff; }
+.sched-corner {
+  width: var(--label-w); flex-shrink: 0;
+  position: sticky; left: 0; z-index: 5; background: #1a1a2e;
+}
+.sched-head-track { display: flex; }
+.sched-day { flex-shrink: 0; border-left: 1px solid rgba(255,255,255,.3); }
+.sched-day.weekend { background: rgba(255,255,255,.06); }
+.sched-day.today { background: rgba(37,99,235,.45); }
+.sched-day-label {
+  font-size: 12px; font-weight: 600; padding: 5px 8px; white-space: nowrap;
+  position: sticky; left: var(--label-w); width: max-content;
+}
+.sched-hours { position: relative; height: 18px; }
+.sched-hours span { position: absolute; top: 0; font-size: 10px; color: rgba(255,255,255,.65); padding-left: 3px; }
+
+.sched-row { display: flex; border-bottom: 1px solid #e5e7eb; }
+.sched-label {
+  width: var(--label-w); flex-shrink: 0;
+  position: sticky; left: 0; z-index: 3;
+  background: #f8fafc;
+  border-right: 1px solid #d1d5db;
+  padding: 0 12px;
+  display: flex; align-items: center;
+  font-weight: 600; font-size: 13px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sched-track {
+  position: relative;
+  height: 58px;
+  flex-shrink: 0;
+  background-image:
+    repeating-linear-gradient(to right, #9ca3af 0 1px, transparent 1px var(--day)),
+    repeating-linear-gradient(to right, #f1f3f5 0 1px, transparent 1px var(--hour));
+}
+.sched-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #ef4444; z-index: 1; pointer-events: none; }
+
+.sched-block {
+  position: absolute;
+  top: 6px;
+  height: 46px;
+  border-radius: 5px;
+  padding: 4px 8px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  z-index: 2;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.sched-block .sb-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-block .sb-meta  { font-size: 11px; opacity: .85; white-space: nowrap; overflow: hidden; }
+.sched-block .sb-resize {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 8px;
+  cursor: ew-resize;
+  background: linear-gradient(to right, transparent, rgba(0,0,0,.18));
+}
+.sched-block.st-failed,
+.sched-block.st-cancelled { opacity: .6; }
+.sched-block.conflict { outline: 2px solid #ef4444; outline-offset: 1px; }
+.sched-block.dragging { opacity: .85; cursor: grabbing; pointer-events: none; z-index: 10; box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+.sched-block.floating { position: fixed; z-index: 100; }
+body.sched-dragging, body.sched-dragging * { cursor: grabbing !important; }
+
+.sched-pop {
+  position: fixed;
+  z-index: 200;
+  width: 280px;
+  background: #fff;
+  border-radius: 8px;
+  padding: 14px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.22);
+}
+.sched-pop-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; word-break: break-word; }
+.sched-pop-info { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; margin-bottom: 10px; }
+.sched-pop-info dt { color: #6b7280; }
+.sched-pop-label { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.sched-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.sched-swatch {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px #d1d5db;
+  cursor: pointer;
+}
+.sched-swatch.active { box-shadow: 0 0 0 2px #1e2330; }
+.sched-swatch-custom { width: 30px; height: 26px; border: none; padding: 0; background: none; cursor: pointer; }
+.sched-pop-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 800px) {
+  .sched-layout { flex-direction: column; }
+  .sched-sidebar { width: 100%; position: static; max-height: 240px; }
+}
+.color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }

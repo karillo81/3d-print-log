@@ -1,0 +1,530 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Schedule') }} — 3D Print Log{% endblock %}
+{% block body_class %} class="wide"{% endblock %}
+
+{% block content %}
+<div class="sched-layout">
+  <aside class="sched-sidebar" id="pool-panel">
+    <h3>{{ _('Unscheduled prints') }} <span id="pool-count"></span></h3>
+    <input type="search" id="pool-search" class="sched-input" placeholder="{{ _('Search…') }}">
+    <label class="checkbox-label"><input type="checkbox" id="pool-finished"> {{ _('Show finished') }}</label>
+    <p class="sched-hint">{{ _('Drag a print onto a printer row. Drag a block back here to unschedule it. Click to change colour.') }}</p>
+    <div id="pool"></div>
+  </aside>
+
+  <section class="sched-main">
+    <div class="sched-toolbar">
+      <button class="btn btn-secondary btn-sm" id="nav-prev" type="button">◀</button>
+      <button class="btn btn-secondary btn-sm" id="nav-today" type="button">{{ _('Today') }}</button>
+      <button class="btn btn-secondary btn-sm" id="nav-next" type="button">▶</button>
+      <strong id="range-label"></strong>
+      <span class="sched-spacer"></span>
+      <label>{{ _('Days') }}
+        <select id="opt-days" class="sched-input">
+          <option value="3">3</option><option value="7">7</option>
+          <option value="14">14</option><option value="30">30</option>
+        </select>
+      </label>
+      <label>{{ _('Zoom') }}
+        <select id="opt-zoom" class="sched-input">
+          <option value="12">S</option><option value="30">M</option>
+          <option value="60">L</option><option value="120">XL</option>
+        </select>
+      </label>
+    </div>
+    <div id="sched-error" class="alert alert-error" hidden></div>
+    {% if printers %}
+    <div class="sched-scroll" id="scroller"><div class="sched-grid" id="grid"></div></div>
+    {% else %}
+    <p class="empty">{{ _('No printers yet. Add a printer in the Printers section first.') }}</p>
+    {% endif %}
+  </section>
+</div>
+
+<script>
+(function () {
+  const PRINTERS = {{ printers | tojson }};
+  const PRINTS = {{ prints | tojson }};
+  const API_URL = {{ url_for('api_schedule', print_id=0) | tojson }}.replace(/0$/, '');
+  const EDIT_URL = {{ url_for('edit_print', print_id=0) | tojson }};
+  const LANG = {{ session.get('lang', 'cs') | tojson }};
+  const T = {{ {
+    'printer': _('Printer'), 'order': _('Order'), 'status': _('Status'),
+    'start': _('Start'), 'end': _('End'), 'length': _('Length'),
+    'estimated': _('estimate'), 'actual': _('actual'), 'manual': _('manual'), 'default': _('default'),
+    'colour': _('Colour'), 'reset_colour': _('No colour'), 'reset_length': _('Reset length'),
+    'edit': _('Edit'), 'unschedule': _('Remove from calendar'),
+    'empty': _('No prints to schedule.'), 'save_failed': _('Saving failed:'),
+    'overlap': _('Overlaps another print on this printer'),
+  } | tojson }};
+
+  const SNAP_MIN = 15;
+  const HOUR = 3600 * 1000;
+  const LABEL_W = 150;
+  const DEFAULT_COLOR = '#3b82f6';
+  const SWATCHES = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
+                    '#ec4899', '#14b8a6', '#f97316', '#64748b', '#1e293b'];
+  const TERMINAL = ['done', 'failed', 'cancelled'];
+
+  const grid = document.getElementById('grid');
+  const scroller = document.getElementById('scroller');
+  const pool = document.getElementById('pool');
+  const poolPanel = document.getElementById('pool-panel');
+  const errorBox = document.getElementById('sched-error');
+
+  // ── Persistent view options ─────────────────────────────────────
+  function loadOpt(key, def) {
+    try { return localStorage.getItem('sched.' + key) || def; } catch (e) { return def; }
+  }
+  function saveOpt(key, val) {
+    try { localStorage.setItem('sched.' + key, val); } catch (e) { /* ignore */ }
+  }
+  let days = +loadOpt('days', 7);
+  let pxh = +loadOpt('zoom', 30);
+  let rangeStart = startOfDay(new Date());
+  rangeStart.setDate(rangeStart.getDate() - 1);
+  document.getElementById('opt-days').value = days;
+  document.getElementById('opt-zoom').value = pxh;
+
+  // ── Helpers ─────────────────────────────────────────────────────
+  function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function parseDT(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || '');
+    return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function fmtDT(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+           ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function fmtDur(sec) {
+    const m = Math.round(sec / 60), h = Math.floor(m / 60), r = m % 60;
+    return h ? (r ? h + 'h ' + r + 'm' : h + 'h') : r + 'm';
+  }
+  function snap(ms) {
+    const step = SNAP_MIN * 60000;
+    return Math.round(ms / step) * step;
+  }
+  function byId(id) { return PRINTS.find(p => p.id === id); }
+  function durInfo(p) {
+    if (p.planned_duration) return [p.planned_duration, T.manual];
+    if (p.status === 'done' && p.print_duration) return [p.print_duration, T.actual];
+    if (p.estimated_duration) return [p.estimated_duration, T.estimated];
+    return [3600, T.default];
+  }
+  function durSec(p) { return durInfo(p)[0]; }
+  // Scheduled on a printer that is not shown (e.g. deleted) → treat as unscheduled
+  function isScheduled(p) {
+    return !!p.planned_start && PRINTERS.some(pr => pr.id === p.printer_id);
+  }
+  function textColor(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return lum > 0.6 ? '#1e2330' : '#fff';
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function timeToX(ms) { return (ms - rangeStart.getTime()) / HOUR * pxh; }
+  function xToTime(x) { return rangeStart.getTime() + x / pxh * HOUR; }
+
+  // ── Rendering ───────────────────────────────────────────────────
+  function render() {
+    renderPool();
+    if (grid) renderGrid();
+  }
+
+  function renderGrid() {
+    const totalW = days * 24 * pxh;
+    const rangeEnd = rangeStart.getTime() + days * 24 * HOUR;
+    grid.style.setProperty('--hour', pxh + 'px');
+    grid.style.setProperty('--day', (24 * pxh) + 'px');
+    grid.style.setProperty('--label-w', LABEL_W + 'px');
+    grid.innerHTML = '';
+
+    // Header: days + hours
+    const head = el('div', 'sched-head');
+    head.appendChild(el('div', 'sched-corner'));
+    const headTrack = el('div', 'sched-head-track');
+    headTrack.style.width = totalW + 'px';
+    const step = pxh >= 30 ? 1 : (pxh >= 12 ? 3 : 6);
+    const today = startOfDay(new Date()).getTime();
+    for (let d = 0; d < days; d++) {
+      const day = new Date(rangeStart);
+      day.setDate(day.getDate() + d);
+      const dayEl = el('div', 'sched-day');
+      if (day.getDay() === 0 || day.getDay() === 6) dayEl.classList.add('weekend');
+      if (day.getTime() === today) dayEl.classList.add('today');
+      dayEl.style.width = (24 * pxh) + 'px';
+      dayEl.appendChild(el('div', 'sched-day-label',
+        day.toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'numeric' })));
+      const hours = el('div', 'sched-hours');
+      for (let h = 0; h < 24; h += step) {
+        const hl = el('span', null, String(h));
+        hl.style.left = (h * pxh) + 'px';
+        hours.appendChild(hl);
+      }
+      dayEl.appendChild(hours);
+      headTrack.appendChild(dayEl);
+    }
+    head.appendChild(headTrack);
+    grid.appendChild(head);
+
+    const nowX = timeToX(Date.now());
+
+    PRINTERS.forEach(pr => {
+      const row = el('div', 'sched-row');
+      row.appendChild(el('div', 'sched-label', pr.name));
+      const track = el('div', 'sched-track');
+      track.dataset.printerId = pr.id;
+      track.style.width = totalW + 'px';
+      if (nowX >= 0 && nowX <= totalW) {
+        const now = el('div', 'sched-now');
+        now.style.left = nowX + 'px';
+        track.appendChild(now);
+      }
+
+      const items = PRINTS
+        .filter(p => p.planned_start && p.printer_id === pr.id)
+        .map(p => {
+          const s = parseDT(p.planned_start).getTime();
+          return { p, s, e: s + durSec(p) * 1000 };
+        })
+        .sort((a, b) => a.s - b.s);
+
+      // Overlap detection
+      let maxEnd = -Infinity, maxItem = null;
+      items.forEach(it => {
+        if (it.s < maxEnd) { it.conflict = true; maxItem.conflict = true; }
+        if (it.e > maxEnd) { maxEnd = it.e; maxItem = it; }
+      });
+
+      items.forEach(it => {
+        if (it.e <= rangeStart.getTime() || it.s >= rangeEnd) return;
+        const b = blockEl(it.p);
+        b.style.left = timeToX(it.s) + 'px';
+        if (it.conflict) {
+          b.classList.add('conflict');
+          b.title += '\n⚠ ' + T.overlap;
+        }
+        track.appendChild(b);
+      });
+
+      row.appendChild(track);
+      grid.appendChild(row);
+    });
+
+    document.getElementById('range-label').textContent =
+      rangeStart.toLocaleDateString(LANG) + ' – ' +
+      new Date(rangeEnd - 1).toLocaleDateString(LANG);
+  }
+
+  function blockEl(p) {
+    const color = p.color || DEFAULT_COLOR;
+    const b = el('div', 'sched-block st-' + p.status);
+    b.dataset.id = p.id;
+    b.style.width = Math.max(8, durSec(p) / 3600 * pxh) + 'px';
+    b.style.background = color;
+    b.style.color = textColor(color);
+    const mark = { done: '✓ ', failed: '✕ ', cancelled: '⊘ ', in_progress: '' }[p.status] || '';
+    b.appendChild(el('span', 'sb-title', mark + p.model_name));
+    const meta = [fmtDur(durSec(p))];
+    if (p.order_id) meta.push(p.order_id);
+    b.appendChild(el('span', 'sb-meta', meta.join(' · ')));
+    b.appendChild(el('span', 'sb-resize'));
+    const start = parseDT(p.planned_start);
+    b.title = p.model_name + (start ? '\n' + fmtDT(start) + ' → ' +
+      fmtDT(new Date(start.getTime() + durSec(p) * 1000)) : '') +
+      '\n' + T.length + ': ' + fmtDur(durSec(p));
+    return b;
+  }
+
+  function renderPool() {
+    const q = document.getElementById('pool-search').value.toLowerCase().trim();
+    const showFinished = document.getElementById('pool-finished').checked;
+    const items = PRINTS.filter(p => !isScheduled(p) &&
+      (showFinished || !TERMINAL.includes(p.status)) &&
+      (!q || [p.model_name, p.order_id, p.printer_name, p.material, p.part_names]
+               .some(v => v && String(v).toLowerCase().includes(q))));
+    document.getElementById('pool-count').textContent = '(' + items.length + ')';
+    pool.innerHTML = '';
+    if (!items.length) {
+      pool.appendChild(el('p', 'sched-hint', T.empty));
+      return;
+    }
+    items.forEach(p => {
+      const it = el('div', 'pool-item');
+      it.dataset.id = p.id;
+      it.style.borderLeftColor = p.color || DEFAULT_COLOR;
+      it.appendChild(el('div', 'pool-title', p.model_name));
+      const meta = ['#' + p.id, fmtDur(durSec(p)), p.status.replace('_', ' ')];
+      if (p.order_id) meta.push(p.order_id);
+      if (p.printer_name) meta.push(p.printer_name);
+      it.appendChild(el('div', 'pool-meta', meta.join(' · ')));
+      pool.appendChild(it);
+    });
+  }
+
+  // ── Saving ──────────────────────────────────────────────────────
+  async function save(id, patch) {
+    const p = byId(id);
+    const before = Object.assign({}, p);
+    Object.assign(p, patch);
+    if ('printer_id' in patch) {
+      const pr = PRINTERS.find(x => x.id === patch.printer_id);
+      p.printer_name = pr ? pr.name : null;
+    }
+    render();
+    try {
+      const resp = await fetch(API_URL + id, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await resp.json();
+      if (!data.ok) throw new Error(data.error || resp.status);
+      Object.assign(p, data.print);
+      errorBox.hidden = true;
+    } catch (err) {
+      Object.assign(p, before);
+      errorBox.textContent = T.save_failed + ' ' + err.message;
+      errorBox.hidden = false;
+    }
+    render();
+  }
+
+  // ── Popover (colour, details) ───────────────────────────────────
+  let popover = null;
+  function closePopover() {
+    if (popover) { popover.remove(); popover = null; }
+  }
+  function openPopover(p, anchor) {
+    closePopover();
+    popover = el('div', 'sched-pop');
+    popover.appendChild(el('div', 'sched-pop-title', p.model_name));
+
+    const [dur, src] = durInfo(p);
+    const lines = [[T.status, p.status.replace('_', ' ')]];
+    if (p.printer_name) lines.push([T.printer, p.printer_name]);
+    if (p.order_id) lines.push([T.order, p.order_id + (p.part_names ? ' — ' + p.part_names : '')]);
+    const start = parseDT(p.planned_start);
+    if (start) {
+      lines.push([T.start, fmtDT(start)]);
+      lines.push([T.end, fmtDT(new Date(start.getTime() + dur * 1000))]);
+    }
+    lines.push([T.length, fmtDur(dur) + ' (' + src + ')']);
+    const dl = el('dl', 'sched-pop-info');
+    lines.forEach(([k, v]) => { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); });
+    popover.appendChild(dl);
+
+    popover.appendChild(el('div', 'sched-pop-label', T.colour));
+    const sw = el('div', 'sched-swatches');
+    SWATCHES.forEach(c => {
+      const s = el('button', 'sched-swatch' + (p.color === c ? ' active' : ''));
+      s.type = 'button';
+      s.style.background = c;
+      s.title = c;
+      s.addEventListener('click', () => { closePopover(); save(p.id, { color: c }); });
+      sw.appendChild(s);
+    });
+    const custom = el('input', 'sched-swatch-custom');
+    custom.type = 'color';
+    custom.value = p.color || DEFAULT_COLOR;
+    custom.addEventListener('change', () => { closePopover(); save(p.id, { color: custom.value }); });
+    sw.appendChild(custom);
+    popover.appendChild(sw);
+
+    const actions = el('div', 'sched-pop-actions');
+    if (p.color) {
+      const b = el('button', 'btn btn-secondary btn-sm', T.reset_colour);
+      b.type = 'button';
+      b.addEventListener('click', () => { closePopover(); save(p.id, { color: null }); });
+      actions.appendChild(b);
+    }
+    if (p.planned_duration) {
+      const b = el('button', 'btn btn-secondary btn-sm', T.reset_length);
+      b.type = 'button';
+      b.addEventListener('click', () => { closePopover(); save(p.id, { planned_duration: null }); });
+      actions.appendChild(b);
+    }
+    if (p.planned_start) {
+      const b = el('button', 'btn btn-danger btn-sm', T.unschedule);
+      b.type = 'button';
+      b.addEventListener('click', () => { closePopover(); save(p.id, { planned_start: null }); });
+      actions.appendChild(b);
+    }
+    const edit = el('a', 'btn btn-primary btn-sm', T.edit);
+    edit.href = EDIT_URL.replace('/0/', '/' + p.id + '/');
+    actions.appendChild(edit);
+    popover.appendChild(actions);
+
+    document.body.appendChild(popover);
+    const r = anchor.getBoundingClientRect();
+    const pw = popover.offsetWidth, ph = popover.offsetHeight;
+    let left = Math.min(r.left, window.innerWidth - pw - 8);
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    popover.style.left = Math.max(8, left) + 'px';
+    popover.style.top = top + 'px';
+  }
+
+  // ── Drag & drop (pointer events) ────────────────────────────────
+  let drag = null;
+
+  document.addEventListener('pointerdown', e => {
+    if (popover && !popover.contains(e.target)) closePopover();
+    if (e.button !== 0) return;
+    const block = e.target.closest('.sched-block');
+    const item = e.target.closest('.pool-item');
+    if (!block && !item) return;
+    e.preventDefault();
+    const src = block || item;
+    const rect = src.getBoundingClientRect();
+    drag = {
+      p: byId(+src.dataset.id),
+      mode: e.target.closest('.sb-resize') ? 'resize' : (block ? 'move' : 'new'),
+      src, rect,
+      x0: e.clientX, y0: e.clientY,
+      offsetX: block ? e.clientX - rect.left : 10,
+      started: false, target: null,
+    };
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  });
+
+  function startDrag() {
+    drag.started = true;
+    document.body.classList.add('sched-dragging');
+    if (drag.mode === 'new') {
+      drag.ghost = blockEl(drag.p);
+      drag.ghost.style.width = Math.max(40, durSec(drag.p) / 3600 * pxh) + 'px';
+    } else {
+      drag.ghost = drag.src;
+    }
+    drag.ghost.classList.add('dragging');
+  }
+
+  // Only scroll once the pointer is already over the timeline, so passing
+  // over the printer-name column on the way in doesn't shift the view.
+  function autoscroll(e) {
+    if (!scroller || !drag.target || drag.target === 'unschedule') return;
+    const r = scroller.getBoundingClientRect();
+    if (e.clientY < r.top || e.clientY > r.bottom) return;
+    const left = r.left + LABEL_W;
+    if (e.clientX > r.right - 40 && e.clientX < r.right) scroller.scrollLeft += 20;
+    else if (e.clientX > left && e.clientX < left + 40) scroller.scrollLeft -= 20;
+  }
+
+  function onMove(e) {
+    if (!drag.started) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
+      startDrag();
+    }
+    autoscroll(e);
+    const g = drag.ghost;
+
+    if (drag.mode === 'resize') {
+      const left = g.getBoundingClientRect().left;
+      const minutes = Math.max(SNAP_MIN, Math.round((e.clientX - left) / pxh * 60 / SNAP_MIN) * SNAP_MIN);
+      drag.newDur = minutes * 60;
+      g.style.width = (minutes / 60 * pxh) + 'px';
+      g.querySelector('.sb-meta').textContent = fmtDur(drag.newDur);
+      return;
+    }
+
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const track = under && under.closest('.sched-track');
+    const overPool = under && under.closest('.sched-sidebar');
+    poolPanel.classList.toggle('drop-target', !!overPool && drag.mode === 'move');
+
+    if (track) {
+      if (g.parentNode !== track) track.appendChild(g);
+      g.classList.remove('floating');
+      g.style.top = '';
+      const x = e.clientX - track.getBoundingClientRect().left - drag.offsetX;
+      const t = snap(xToTime(x));
+      g.style.left = timeToX(t) + 'px';
+      drag.target = { printer_id: +track.dataset.printerId, start: new Date(t) };
+      g.querySelector('.sb-meta').textContent = fmtDT(drag.target.start).slice(5) + ' · ' + fmtDur(durSec(drag.p));
+    } else {
+      if (g.parentNode !== document.body) document.body.appendChild(g);
+      g.classList.add('floating');
+      g.style.left = (e.clientX - drag.offsetX) + 'px';
+      g.style.top = (e.clientY - 20) + 'px';
+      drag.target = overPool && drag.mode === 'move' ? 'unschedule' : null;
+    }
+  }
+
+  function endDrag() {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    document.body.classList.remove('sched-dragging');
+    poolPanel.classList.remove('drop-target');
+    if (drag.ghost && drag.mode === 'new') drag.ghost.remove();
+  }
+
+  function onUp() {
+    const d = drag;
+    endDrag();
+    drag = null;
+    if (!d.started) {
+      openPopover(d.p, d.src);
+      return;
+    }
+    if (d.mode === 'resize') {
+      if (d.newDur && d.newDur !== durSec(d.p)) save(d.p.id, { planned_duration: d.newDur });
+      else render();
+    } else if (d.target === 'unschedule') {
+      save(d.p.id, { planned_start: null });
+    } else if (d.target) {
+      save(d.p.id, { printer_id: d.target.printer_id, planned_start: fmtDT(d.target.start) });
+    } else {
+      render();
+    }
+  }
+
+  function onCancel() {
+    endDrag();
+    drag = null;
+    render();
+  }
+
+  // ── Toolbar ─────────────────────────────────────────────────────
+  function shift(n) {
+    rangeStart.setDate(rangeStart.getDate() + n);
+    render();
+  }
+  function scrollToNow() {
+    if (!scroller) return;
+    scroller.scrollLeft = Math.max(0, timeToX(Date.now()) - 3 * pxh);
+  }
+  document.getElementById('nav-prev').addEventListener('click', () => shift(-days));
+  document.getElementById('nav-next').addEventListener('click', () => shift(days));
+  document.getElementById('nav-today').addEventListener('click', () => {
+    rangeStart = startOfDay(new Date());
+    rangeStart.setDate(rangeStart.getDate() - 1);
+    render();
+    scrollToNow();
+  });
+  document.getElementById('opt-days').addEventListener('change', e => {
+    days = +e.target.value; saveOpt('days', days); render();
+  });
+  document.getElementById('opt-zoom').addEventListener('change', e => {
+    const centre = scroller ? xToTime(scroller.scrollLeft + scroller.clientWidth / 2) : 0;
+    pxh = +e.target.value; saveOpt('zoom', pxh); render();
+    if (scroller) scroller.scrollLeft = timeToX(centre) - scroller.clientWidth / 2;
+  });
+  document.getElementById('pool-search').addEventListener('input', renderPool);
+  document.getElementById('pool-finished').addEventListener('change', renderPool);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') closePopover(); });
+
+  render();
+  scrollToNow();
+})();
+</script>
+{% endblock %}

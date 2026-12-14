@@ -6,7 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 DB_PATH = "prints.db"
 
-SCHEMA_VERSION = "4"
+SCHEMA_VERSION = "5"
 
 
 @contextmanager
@@ -138,6 +138,9 @@ def init_db():
             ("estimated_duration","INTEGER"),
             ("order_id",          "INTEGER"),   # v3: direct FK to orders
             ("spool_id",          "INTEGER REFERENCES spools(id)"),  # v4: material spool
+            ("planned_start",     "TEXT"),      # v5: schedule calendar start
+            ("planned_duration",  "INTEGER"),   # v5: manual length override (seconds)
+            ("color",             "TEXT"),      # v5: user colour mark (#rrggbb)
         ]:
             if not _column_exists(db, "prints", col):
                 db.execute(f"ALTER TABLE prints ADD COLUMN {col} {definition}")
@@ -309,6 +312,21 @@ def assign_print(print_id, part_ids, order_id):
                 "INSERT OR IGNORE INTO print_parts (print_id, part_id) VALUES (?, ?)",
                 (print_id, pid),
             )
+
+
+_SCHEDULE_FIELDS = ("printer_id", "planned_start", "planned_duration", "color")
+
+
+def update_print_schedule(print_id, **fields):
+    """Update only the given schedule-related columns of a print."""
+    cols = [k for k in fields if k in _SCHEDULE_FIELDS]
+    if not cols:
+        return
+    with get_db() as db:
+        db.execute(
+            f"UPDATE prints SET {', '.join(c + '=?' for c in cols)} WHERE id=?",
+            [fields[c] for c in cols] + [print_id],
+        )
 
 
 def delete_print(print_id):
