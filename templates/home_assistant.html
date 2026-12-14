@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Home Assistant') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+    {% set example_printer = printers[0].name if printers else 'Mingda1000' %}
+    {% set slug = example_printer | lower | replace(' ', '_') | replace('-', '_') | replace('.', '_') %}
+    <div class="form-card" style="max-width: 760px;">
+      <h2>{{ _('Home Assistant') }}</h2>
+      <p style="color:#6b7280; font-size:13px; margin-bottom:16px;">
+        {{ _('When a print ends, Home Assistant calls this app. The app finds the print, closes it (the run goes to its history) and saves a camera snapshot with the run. The connection below lets the app take the snapshot from a Home Assistant camera itself.') }}
+      </p>
+
+      <form method="post" action="{{ url_for('admin_home_assistant_save') }}">
+        <div class="form-group">
+          <label for="ha_url">{{ _('Home Assistant URL') }}</label>
+          <input id="ha_url" name="ha_url" type="text" value="{{ ha_url }}" placeholder="http://homeassistant.local:8123">
+        </div>
+        <div class="form-group">
+          <label for="ha_token">{{ _('Long-lived access token') }}
+            <span style="font-weight:400;color:#9ca3af;">({% if has_token %}{{ _('saved, leave blank to keep') }}{% else %}{{ _('not set') }}{% endif %})</span></label>
+          <input id="ha_token" name="ha_token" type="password" value="" autocomplete="new-password"
+                 placeholder="{{ _('Home Assistant: your profile > Security > Long-lived access tokens') }}">
+          {% if has_token %}
+          <label class="checkbox-label" style="margin-top:6px;"><input type="checkbox" name="clear_token"> {{ _('Remove saved token') }}</label>
+          {% endif %}
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">{{ _('Save settings') }}</button>
+        </div>
+      </form>
+
+      <form method="post" action="{{ url_for('admin_home_assistant_test') }}" class="ha-test-form">
+        <input name="camera" type="text" placeholder="{{ _('camera.printer (empty = test the connection only)') }}">
+        <button class="btn btn-secondary" type="submit">{{ _('Test') }}</button>
+      </form>
+    </div>
+
+    <div class="form-card" style="max-width: 760px; margin-top: 24px;">
+      <h3 style="margin-bottom:8px;">{{ _('Printer cameras') }}</h3>
+      <p style="color:#6b7280; font-size:13px; margin-bottom:10px;">
+        {{ _('The name Home Assistant sends as "printer" must match the printer name here. The camera is used for the snapshot unless the call names another one. Set it when editing the printer.') }}
+      </p>
+      {% if printers %}
+      <table class="prints-table">
+        <thead><tr><th>{{ _('Printer name') }}</th><th>{{ _('Camera') }}</th><th></th></tr></thead>
+        <tbody>
+          {% for p in printers %}
+          <tr>
+            <td>{{ p.name }}</td>
+            <td><code>{{ p.ha_camera or '—' }}</code></td>
+            <td><a class="btn btn-secondary btn-sm" href="{{ url_for('admin_edit_printer', printer_id=p.id) }}">{{ _('Edit') }}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">{{ _('No printers yet.') }}</p>
+      {% endif %}
+    </div>
+
+    <div class="form-card" style="max-width: 760px; margin-top: 24px;">
+      <h3 style="margin-bottom:8px;">{{ _('Home Assistant configuration') }}</h3>
+      <p style="color:#6b7280; font-size:13px; margin-bottom:6px;">
+        <strong>1.</strong> {{ _('Add to configuration.yaml and restart Home Assistant:') }}
+      </p>
+      <p style="color:#b45309; font-size:12px; margin:-2px 0 8px;">{{ _("The address must be reachable from Home Assistant: use this computer's IP, not localhost / 127.0.0.1, and run the app on 0.0.0.0 (see DEPLOY_CZ.md).") }}</p>
+      <pre class="code-block">rest_command:
+  print_log_finished:
+    url: "{{ app_url }}/api/ha/print-finished"
+    method: POST
+    headers:
+      X-Api-Key: "{{ api_key }}"
+    content_type: "application/json"
+    timeout: 30
+{% raw %}    payload: >-
+      {"printer": "{{ printer }}", "file": "{{ file }}", "status": "{{ status }}"}{% endraw %}</pre>
+
+      <p style="color:#6b7280; font-size:13px; margin:14px 0 6px;">
+        <strong>2.</strong> {{ _("An automation per printer (replace the sensor names with your printer's entities, e.g. from the Moonraker integration):") }}
+      </p>
+      <pre class="code-block">alias: "Print log: {{ example_printer }} finished"
+triggers:
+  - trigger: state
+    entity_id: sensor.{{ slug }}_current_print_state
+    to: ["complete", "cancelled", "error"]
+actions:
+  - action: rest_command.print_log_finished
+    data:
+      printer: "{{ example_printer }}"
+{% raw %}      file: "{{ states('sensor.{% endraw %}{{ slug }}{% raw %}_filename') }}"
+      status: "{{ trigger.to_state.state }}"{% endraw %}</pre>
+
+      <p style="color:#6b7280; font-size:13px; margin:14px 0 6px;"><strong>{{ _('Fields the app understands') }}</strong></p>
+      <table class="prints-table ha-fields">
+        <tbody>
+          <tr><td><code>printer</code></td><td>{{ _('Printer name (or id) as in this app.') }}</td></tr>
+          <tr><td><code>file</code></td><td>{{ _('G-code file name; matched without folder and case.') }}</td></tr>
+          <tr><td><code>status</code></td><td>{{ _('complete / cancelled / error. Other states (printing, paused, standby) are logged and ignored.') }}</td></tr>
+          <tr><td><code>camera</code></td><td>{{ _("Optional: camera entity (camera.xyz) or image URL; overrides the printer's camera.") }}</td></tr>
+          <tr><td><code>snapshot_url</code>, <code>snapshot_base64</code></td><td>{{ _('Optional: image URL, or the image itself in base64. A multipart upload in field "snapshot" works too.') }}</td></tr>
+          <tr><td><code>finished_at</code></td><td>{{ _('Optional: end time (ISO, "YYYY-MM-DD HH:MM" or unix time). Default: now.') }}</td></tr>
+          <tr><td><code>print_duration</code>, <code>total_duration</code></td><td>{{ _('Optional: seconds.') }}</td></tr>
+          <tr><td><code>grams</code>, <code>filament_used</code></td><td>{{ _('Optional: filament in grams, or in millimetres.') }}</td></tr>
+          <tr><td><code>print_id</code></td><td>{{ _('Optional: close exactly this print.') }}</td></tr>
+        </tbody>
+      </table>
+
+      <p style="color:#6b7280; font-size:13px; margin:14px 0 6px;"><strong>{{ _('How the print is found') }}</strong></p>
+      <ol class="ha-rules">
+        <li>{{ _('The print in progress on that printer with that file.') }}</li>
+        <li>{{ _('Otherwise the only print in progress with that file.') }}</li>
+        <li>{{ _('With no file sent: the only print in progress on that printer.') }}</li>
+        <li>{{ _('Otherwise a planned or scheduled print with that file (it never got a start).') }}</li>
+        <li>{{ _('A second call for a print that finished in the last 30 minutes changes nothing.') }}</li>
+        <li>{{ _('Anything else is kept on the Webhooks page to be linked by hand, and audit users get an email.') }}</li>
+      </ol>
+
+      <p style="color:#6b7280; font-size:13px; margin:14px 0 6px;"><strong>{{ _('Test from a command line:') }}</strong></p>
+      <pre class="code-block">curl -X POST "{{ app_url }}/api/ha/print-finished" -H "X-Api-Key: {{ api_key }}" -H "Content-Type: application/json" -d "{\"printer\": \"{{ example_printer }}\", \"file\": \"bracket_v3.gcode\", \"status\": \"complete\"}"</pre>
+    </div>
+{% endblock %}

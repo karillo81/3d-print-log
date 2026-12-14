@@ -33,7 +33,7 @@
         {% for p in unassigned %}
         <tr style="background: #fffbeb;">
           <td>{{ p.id }}</td>
-          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}</td>
+          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}{% if run_counts.get(p.id, 0) > 0 %} <span class="run-count" title="{{ _('Finished runs') }}">↻ {{ run_counts[p.id] }}</span>{% endif %}{% if snapshot_counts.get(p.id, 0) > 0 %} <a class="snap-count" href="{{ url_for('edit_print', print_id=p.id) }}#snapshots" title="{{ _('Snapshots') }}">📷 {{ snapshot_counts[p.id] }}</a>{% endif %}</td>
           <td>{{ p.printer_name or '—' }}</td>
           <td>{{ p.material or '—' }}</td>
           <td>{{ p.grams ~ ' g' if p.grams else '—' }}</td>
@@ -48,6 +48,11 @@
             </form>
             {% endif %}
             <a class="btn btn-sm btn-primary" href="{{ url_for('assign_print_view', print_id=p.id) }}">{{ _('Assign') }}</a>
+            {% if p.status in ('done', 'failed', 'cancelled') %}
+            <form method="post" action="{{ url_for('repeat_print', print_id=p.id) }}">
+              <button class="btn btn-sm btn-primary" type="submit" title="{{ _('Plans this print again. This run stays in the history below.') }}">↻ {{ _('Repeat') }}</button>
+            </form>
+            {% endif %}
             <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>
             <form method="post" action="{{ url_for('delete_print', print_id=p.id) }}"
                   onsubmit="return confirm('{{ _('Delete this record?') }}')">
@@ -92,7 +97,7 @@
         {% for p in assigned %}
         <tr>
           <td>{{ p.id }}</td>
-          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}</td>
+          <td class="model-name">{% if p.color %}<span class="color-dot" style="background:{{ p.color }}"></span>{% endif %}{{ p.model_name }}{% if run_counts.get(p.id, 0) > 0 %} <span class="run-count" title="{{ _('Finished runs') }}">↻ {{ run_counts[p.id] }}</span>{% endif %}{% if snapshot_counts.get(p.id, 0) > 0 %} <a class="snap-count" href="{{ url_for('edit_print', print_id=p.id) }}#snapshots" title="{{ _('Snapshots') }}">📷 {{ snapshot_counts[p.id] }}</a>{% endif %}</td>
           <td>{{ p.order_id or '—' }}</td>
           <td>{{ p.part_names or '—' }}</td>
           <td>{{ p.printer_name or '—' }}</td>
@@ -107,6 +112,11 @@
             {% if p.status == 'in_progress' %}
             <form method="post" action="{{ url_for('check_status', print_id=p.id) }}">
               <button class="btn btn-sm btn-check" type="submit">{{ _('Check') }}</button>
+            </form>
+            {% endif %}
+            {% if p.status in ('done', 'failed', 'cancelled') %}
+            <form method="post" action="{{ url_for('repeat_print', print_id=p.id) }}">
+              <button class="btn btn-sm btn-primary" type="submit" title="{{ _('Plans this print again. This run stays in the history below.') }}">↻ {{ _('Repeat') }}</button>
             </form>
             {% endif %}
             <a class="btn btn-sm btn-secondary" href="{{ url_for('edit_print', print_id=p.id) }}">{{ _('Edit') }}</a>

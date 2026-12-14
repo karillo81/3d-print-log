@@ -11,6 +11,14 @@
         <span class="stat-value">{{ stats.done }}</span>
         <span class="stat-label">{{ _('Prints done') }}</span>
       </a>
+      <a class="stat-card status-planned" href="{{ url_for('schedule') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.planned }}</span>
+        <span class="stat-label">{{ _('Planned') }}</span>
+      </a>
+      <a class="stat-card status-scheduled" href="{{ url_for('schedule') }}" style="text-decoration:none; color:inherit;">
+        <span class="stat-value">{{ stats.scheduled }}</span>
+        <span class="stat-label">{{ _('Scheduled') }}</span>
+      </a>
       <a class="stat-card status-running" href="{{ url_for('prints_list') }}" style="text-decoration:none; color:inherit;">
         <span class="stat-value">{{ stats.running }}</span>
         <span class="stat-label">{{ _('In progress') }}</span>

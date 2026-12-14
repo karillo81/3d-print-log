@@ -16,11 +16,13 @@
         <a class="btn btn-secondary btn-sm" href="{{ url_for('prints_list') }}">{{ _('Prints') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('schedule') }}">{{ _('Schedule') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('materials_list') }}">{{ _('Materials') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('webhook_events') }}">{{ _('Webhooks') }}{% if unmatched_events %} <span class="nav-badge" title="{{ _('Not matched') }}">{{ unmatched_events }}</span>{% endif %}</a>
         {% if current_user.is_admin %}
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_printers') }}">{{ _('Printers') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_users') }}">{{ _('Users') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_api_key') }}">{{ _('API Key') }}</a>
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_smtp') }}">{{ _('SMTP') }}</a>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_home_assistant') }}">{{ _('Home Assistant') }}</a>
         {% endif %}
         <div class="lang-switcher">
           <a href="{{ url_for('set_lang', lang='cs') }}" class="btn btn-sm {% if session.get('lang','cs')=='cs' %}btn-primary{% else %}btn-secondary{% endif %}">CZ</a>

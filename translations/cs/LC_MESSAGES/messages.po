@@ -901,3 +901,349 @@ msgstr "Uložení selhalo:"
 
 msgid "Overlaps another print on this printer"
 msgstr "Překrývá se s jiným tiskem na této tiskárně"
+
+msgid "G-code file"
+msgstr "Soubor G-code"
+
+msgid "Drop a G-code file here or click to choose one"
+msgstr "Přetáhněte sem soubor G-code nebo klikněte a vyberte ho"
+
+msgid "Fills in print time, filament weight, material and file name. The file is only read in your browser, not uploaded."
+msgstr "Doplní dobu tisku, hmotnost filamentu, materiál a název souboru. Soubor se čte jen ve vašem prohlížeči, nenahrává se na server."
+
+msgid "Estimated print time"
+msgstr "Odhadovaná doba tisku"
+
+msgid "e.g. 2h 30m (filled from G-code)"
+msgstr "např. 2h 30m (doplní se z G-code)"
+
+#, python-format
+msgid "Reading %(name)s…"
+msgstr "Načítám %(name)s…"
+
+#, python-format
+msgid "From %(name)s:"
+msgstr "Z %(name)s:"
+
+msgid "print time"
+msgstr "doba tisku"
+
+msgid "filament"
+msgstr "filament"
+
+msgid "material"
+msgstr "materiál"
+
+msgid "approx., from filament length"
+msgstr "přibližně, z délky filamentu"
+
+msgid "No print time or filament data found in this file."
+msgstr "V tomto souboru nebyla nalezena doba tisku ani údaje o filamentu."
+
+msgid "Binary G-code (.bgcode) and .3mf files are not supported. Export plain .gcode from the slicer."
+msgstr "Binární G-code (.bgcode) a soubory .3mf nejsou podporovány. Exportujte ze sliceru běžný .gcode."
+
+msgid "Could not read the file."
+msgstr "Soubor se nepodařilo načíst."
+
+msgid "Use a format like 2h 30m, 1d 4h or 95m."
+msgstr "Použijte formát jako 2h 30m, 1d 4h nebo 95m."
+
+msgid "Planned"
+msgstr "Naplánováno"
+
+msgid "Planned — waiting for the printer"
+msgstr "Naplánováno — čeká na tiskárnu"
+
+msgid "In progress — already printing"
+msgstr "Probíhá — už se tiskne"
+
+msgid "A planned print becomes \"in progress\" when the printer starts a file with the same name (Moonraker), or when you change the status."
+msgstr "Naplánovaný tisk se přepne na „probíhá“, jakmile tiskárna spustí soubor se stejným názvem (Moonraker), nebo když stav změníte ručně."
+
+msgid "Save print"
+msgstr "Uložit tisk"
+
+msgid "Scheduled"
+msgstr "Rozvrženo"
+
+msgid "Planned start"
+msgstr "Plánovaný začátek"
+
+msgid "Planned: not on the calendar yet. Scheduled: has a printer and a planned start (set here or in the schedule). At the planned start it switches to in progress, also when the printer starts the file. When it finishes, the run is saved in the history and the print can be repeated."
+msgstr "Naplánováno: zatím není v kalendáři. Rozvrženo: má tiskárnu a plánovaný začátek (zde nebo v plánování). V plánovaný čas se přepne na probíhá, stejně tak když tiskárna soubor spustí. Po dokončení se běh uloží do historie a tisk lze zopakovat."
+
+msgid "To schedule a print, choose a printer and a planned start."
+msgstr "Pro rozvržení tisku vyberte tiskárnu a plánovaný začátek."
+
+msgid "Planned start is not a valid date and time."
+msgstr "Plánovaný začátek není platné datum a čas."
+
+msgid "Only a finished print can be repeated."
+msgstr "Zopakovat lze jen dokončený tisk."
+
+#, python-format
+msgid "Print '%(model_name)s' is planned again. Earlier runs are kept in its history."
+msgstr "Tisk „%(model_name)s“ je znovu naplánován. Předchozí běhy zůstávají v jeho historii."
+
+msgid "Repeat"
+msgstr "Opakovat"
+
+msgid "Repeat print"
+msgstr "Opakovat tisk"
+
+msgid "Plans this print again. This run stays in the history below."
+msgstr "Naplánuje tento tisk znovu. Tento běh zůstane v historii."
+
+msgid "Print history"
+msgstr "Historie tisku"
+
+msgid "Result"
+msgstr "Výsledek"
+
+msgid "Finished runs"
+msgstr "Dokončené běhy"
+
+msgid "No finished runs yet. Each time this print finishes, a copy is saved here."
+msgstr "Zatím žádné dokončené běhy. Při každém dokončení tisku se sem uloží kopie."
+
+msgid "to schedule"
+msgstr "k naplánování"
+
+msgid "Without part"
+msgstr "Bez dílu"
+
+msgid "No prints yet"
+msgstr "Zatím žádné tisky"
+
+msgid "qty"
+msgstr "ks"
+
+msgid "Prints on one printer cannot overlap: a print dropped on a busy time moves to the next free time."
+msgstr "Tisky na jedné tiskárně se nesmí překrývat: tisk puštěný na obsazený čas se posune na nejbližší volný čas."
+
+# ── Home Assistant webhooks + snapshots ──
+msgid "Choose a print to link."
+msgstr "Vyberte tisk k propojení."
+
+msgid "Webhook linked to print '%(model_name)s'."
+msgstr "Webhook propojen s tiskem „%(model_name)s“."
+
+msgid "Choose an image to upload."
+msgstr "Vyberte obrázek k nahrání."
+
+msgid "Snapshot saved."
+msgstr "Snímek uložen."
+
+msgid "Snapshot not saved: %(exc)s"
+msgstr "Snímek nebyl uložen: %(exc)s"
+
+msgid "Snapshot deleted."
+msgstr "Snímek smazán."
+
+msgid "Home Assistant settings saved."
+msgstr "Nastavení Home Assistant uloženo."
+
+msgid "Snapshot OK: got a %(kb)s kB image from %(camera)s."
+msgstr "Snímek OK: z %(camera)s přišel obrázek %(kb)s kB."
+
+msgid "Connected to Home Assistant."
+msgstr "Spojení s Home Assistant funguje."
+
+msgid "Home Assistant test failed: %(exc)s"
+msgstr "Test Home Assistant selhal: %(exc)s"
+
+msgid "Webhooks"
+msgstr "Webhooky"
+
+msgid "Not matched"
+msgstr "Nespárováno"
+
+msgid "Home Assistant"
+msgstr "Home Assistant"
+
+msgid "Snapshot"
+msgstr "Snímek"
+
+msgid "Snapshots"
+msgstr "Snímky"
+
+msgid "run #%(n)s"
+msgstr "běh #%(n)s"
+
+msgid "uploaded"
+msgstr "nahráno"
+
+msgid "Delete this snapshot?"
+msgstr "Smazat tento snímek?"
+
+msgid "No snapshots yet. When Home Assistant reports this print finished, the camera picture is saved here."
+msgstr "Zatím žádné snímky. Když Home Assistant nahlásí dokončení tohoto tisku, uloží se sem snímek z kamery."
+
+msgid "Add snapshot"
+msgstr "Přidat snímek"
+
+msgid "When a print ends, Home Assistant calls this app. The app finds the print, closes it (the run goes to its history) and saves a camera snapshot with the run. The connection below lets the app take the snapshot from a Home Assistant camera itself."
+msgstr "Když tisk skončí, Home Assistant zavolá tuto aplikaci. Aplikace najde tisk, uzavře ho (běh se uloží do historie) a k běhu uloží snímek z kamery. Díky spojení níže si aplikace snímek z kamery v Home Assistant stáhne sama."
+
+msgid "Home Assistant URL"
+msgstr "URL Home Assistant"
+
+msgid "Long-lived access token"
+msgstr "Dlouhodobý přístupový token"
+
+msgid "saved, leave blank to keep"
+msgstr "uložen, nechte prázdné pro zachování"
+
+msgid "not set"
+msgstr "nenastaven"
+
+msgid "Home Assistant: your profile > Security > Long-lived access tokens"
+msgstr "Home Assistant: váš profil > Zabezpečení > Dlouhodobé přístupové tokeny"
+
+msgid "Remove saved token"
+msgstr "Odstranit uložený token"
+
+msgid "camera.printer (empty = test the connection only)"
+msgstr "camera.tiskarna (prázdné = otestovat jen spojení)"
+
+msgid "Test"
+msgstr "Otestovat"
+
+msgid "Printer cameras"
+msgstr "Kamery tiskáren"
+
+msgid "The name Home Assistant sends as \"printer\" must match the printer name here. The camera is used for the snapshot unless the call names another one. Set it when editing the printer."
+msgstr "Název, který Home Assistant posílá jako „printer“, se musí shodovat s názvem tiskárny zde. Pro snímek se použije tato kamera, pokud volání neurčí jinou. Nastavíte ji v úpravě tiskárny."
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "No printers yet."
+msgstr "Zatím žádné tiskárny."
+
+msgid "Home Assistant configuration"
+msgstr "Konfigurace Home Assistant"
+
+msgid "Add to configuration.yaml and restart Home Assistant:"
+msgstr "Přidejte do configuration.yaml a restartujte Home Assistant:"
+
+msgid "An automation per printer (replace the sensor names with your printer's entities, e.g. from the Moonraker integration):"
+msgstr "Jedna automatizace na tiskárnu (názvy senzorů nahraďte entitami vaší tiskárny, např. z integrace Moonraker):"
+
+msgid "Fields the app understands"
+msgstr "Pole, kterým aplikace rozumí"
+
+msgid "Printer name (or id) as in this app."
+msgstr "Název tiskárny (nebo id) jako v této aplikaci."
+
+msgid "G-code file name; matched without folder and case."
+msgstr "Název souboru G-code; porovnává se bez složky a velikosti písmen."
+
+msgid "complete / cancelled / error. Other states (printing, paused, standby) are logged and ignored."
+msgstr "complete / cancelled / error. Ostatní stavy (printing, paused, standby) se zapíšou a ignorují."
+
+msgid "Optional: camera entity (camera.xyz) or image URL; overrides the printer's camera."
+msgstr "Volitelné: entita kamery (camera.xyz) nebo URL obrázku; má přednost před kamerou tiskárny."
+
+msgid "Optional: image URL, or the image itself in base64. A multipart upload in field \"snapshot\" works too."
+msgstr "Volitelné: URL obrázku nebo samotný obrázek v base64. Funguje i multipart upload v poli „snapshot“."
+
+msgid "Optional: end time (ISO, \"YYYY-MM-DD HH:MM\" or unix time). Default: now."
+msgstr "Volitelné: čas konce (ISO, „YYYY-MM-DD HH:MM“ nebo unix čas). Výchozí: teď."
+
+msgid "Optional: seconds."
+msgstr "Volitelné: sekundy."
+
+msgid "Optional: filament in grams, or in millimetres."
+msgstr "Volitelné: filament v gramech nebo v milimetrech."
+
+msgid "Optional: close exactly this print."
+msgstr "Volitelné: uzavřít přesně tento tisk."
+
+msgid "How the print is found"
+msgstr "Jak se tisk najde"
+
+msgid "The print in progress on that printer with that file."
+msgstr "Probíhající tisk na dané tiskárně s daným souborem."
+
+msgid "Otherwise the only print in progress with that file."
+msgstr "Jinak jediný probíhající tisk s daným souborem."
+
+msgid "With no file sent: the only print in progress on that printer."
+msgstr "Bez názvu souboru: jediný probíhající tisk na dané tiskárně."
+
+msgid "Otherwise a planned or scheduled print with that file (it never got a start)."
+msgstr "Jinak naplánovaný nebo rozvržený tisk s daným souborem (nedostal signál startu)."
+
+msgid "A second call for a print that finished in the last 30 minutes changes nothing."
+msgstr "Opakované volání pro tisk dokončený v posledních 30 minutách nic nezmění."
+
+msgid "Anything else is kept on the Webhooks page to be linked by hand, and audit users get an email."
+msgstr "Vše ostatní čeká na stránce Webhooky na ruční propojení a uživatelé s rolí audit dostanou e-mail."
+
+msgid "Test from a command line:"
+msgstr "Test z příkazové řádky:"
+
+msgid "Home Assistant camera"
+msgstr "Kamera v Home Assistant"
+
+msgid "e.g. camera.mingda or http://192.168.1.50/webcam/?action=snapshot"
+msgstr "např. camera.mingda nebo http://192.168.1.50/webcam/?action=snapshot"
+
+msgid "Snapshot taken when Home Assistant reports this printer finished a print."
+msgstr "Snímek pořízený, když Home Assistant nahlásí, že tato tiskárna dokončila tisk."
+
+msgid "Closed"
+msgstr "Uzavřeno"
+
+msgid "Repeated"
+msgstr "Opakované"
+
+msgid "Linked"
+msgstr "Propojeno"
+
+msgid "Dismissed"
+msgstr "Zamítnuto"
+
+msgid "Ignored"
+msgstr "Ignorováno"
+
+msgid "Webhooks from Home Assistant"
+msgstr "Webhooky z Home Assistant"
+
+msgid "Every \"print finished\" call is listed here. A matched call closes the print and stores the snapshot with its run. A call that matches no print waits here: link it to the right print, or dismiss it."
+msgstr "Zde je každé volání „tisk dokončen“. Spárované volání uzavře tisk a uloží snímek k jeho běhu. Volání bez odpovídajícího tisku zde čeká: propojte ho se správným tiskem, nebo ho zamítněte."
+
+msgid "Home Assistant setup"
+msgstr "Nastavení Home Assistant"
+
+msgid "Received"
+msgstr "Přijato"
+
+msgid "State"
+msgstr "Stav tiskárny"
+
+msgid "Print"
+msgstr "Tisk"
+
+msgid "— choose print —"
+msgstr "— vyberte tisk —"
+
+msgid "Not finished"
+msgstr "Nedokončené"
+
+msgid "Already finished (add snapshot only)"
+msgstr "Už dokončené (jen přidat snímek)"
+
+msgid "Link"
+msgstr "Propojit"
+
+msgid "Dismiss"
+msgstr "Zamítnout"
+
+msgid "No webhooks received yet."
+msgstr "Zatím nepřišel žádný webhook."
+
+msgid "The address must be reachable from Home Assistant: use this computer's IP, not localhost / 127.0.0.1, and run the app on 0.0.0.0 (see DEPLOY_CZ.md)."
+msgstr "Adresa musí být dostupná z Home Assistant: použijte IP tohoto počítače, ne localhost / 127.0.0.1, a spusťte aplikaci na 0.0.0.0 (viz DEPLOY_CZ.md)."

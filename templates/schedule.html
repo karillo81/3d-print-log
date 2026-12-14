@@ -5,10 +5,11 @@
 {% block content %}
 <div class="sched-layout">
   <aside class="sched-sidebar" id="pool-panel">
-    <h3>{{ _('Unscheduled prints') }} <span id="pool-count"></span></h3>
+    <h3>{{ _('Prints') }} <span id="pool-count"></span></h3>
     <input type="search" id="pool-search" class="sched-input" placeholder="{{ _('Search…') }}">
     <label class="checkbox-label"><input type="checkbox" id="pool-finished"> {{ _('Show finished') }}</label>
     <p class="sched-hint">{{ _('Drag a print onto a printer row. Drag a block back here to unschedule it. Click to change colour.') }}</p>
+    <p class="sched-hint">{{ _('Prints on one printer cannot overlap: a print dropped on a busy time moves to the next free time.') }}</p>
     <div id="pool"></div>
   </aside>
 
@@ -45,6 +46,8 @@
 (function () {
   const PRINTERS = {{ printers | tojson }};
   const PRINTS = {{ prints | tojson }};
+  const ORDERS = {{ orders | tojson }};
+  const PARTS = {{ parts | tojson }};
   const API_URL = {{ url_for('api_schedule', print_id=0) | tojson }}.replace(/0$/, '');
   const EDIT_URL = {{ url_for('edit_print', print_id=0) | tojson }};
   const LANG = {{ session.get('lang', 'cs') | tojson }};
@@ -56,6 +59,8 @@
     'edit': _('Edit'), 'unschedule': _('Remove from calendar'),
     'empty': _('No prints to schedule.'), 'save_failed': _('Saving failed:'),
     'overlap': _('Overlaps another print on this printer'),
+    'to_schedule': _('to schedule'), 'no_part': _('Without part'), 'unassigned': _('Unassigned prints'),
+    'no_prints': _('No prints yet'), 'qty': _('qty'), 'prints_n': _('Prints'),
   } | tojson }};
 
   const SNAP_MIN = 15;
@@ -128,6 +133,41 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  // ── One print at a time per printer ─────────────────────────────
+  // Other prints' [start, end) on a printer, sorted by start.
+  function busy(printerId, exceptId) {
+    return PRINTS
+      .filter(o => o.id !== exceptId && o.printer_id === printerId && o.planned_start)
+      .map(o => {
+        const s = parseDT(o.planned_start).getTime();
+        return { s, e: s + durSec(o) * 1000 };
+      })
+      .sort((a, b) => a.s - b.s);
+  }
+  // Earliest start at or after `start` where the print fits without crossing another one.
+  // Starts are stored to the minute, so a pushed start is rounded up to a whole minute.
+  function freeStart(p, printerId, start) {
+    const len = durSec(p) * 1000;
+    const slots = busy(printerId, p.id);
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const b of slots) {
+        if (start < b.e && b.s < start + len) {
+          start = Math.ceil(b.e / 60000) * 60000;
+          moved = true;
+        }
+      }
+    }
+    return start;
+  }
+  // Longest length (seconds) a block can have before it reaches the next print.
+  function maxLength(p) {
+    const s = parseDT(p.planned_start).getTime();
+    const next = busy(p.printer_id, p.id).find(b => b.e > s && b.s >= s);
+    return next ? Math.floor((next.s - s) / 1000) : Infinity;
+  }
+
   function timeToX(ms) { return (ms - rangeStart.getTime()) / HOUR * pxh; }
   function xToTime(x) { return rangeStart.getTime() + x / pxh * HOUR; }
 
@@ -242,30 +282,99 @@
     return b;
   }
 
+  // ── Sidebar: order → part → prints ──────────────────────────────
+  // Collapsed groups are remembered between visits.
+  let closedGroups;
+  try { closedGroups = new Set(JSON.parse(loadOpt('closed', '[]'))); } catch (e) { closedGroups = new Set(); }
+  const ACTIVE_ORDER = ['open', 'in_progress'];
+
+  function poolItem(p) {
+    const it = el('div', 'pool-item' + (isScheduled(p) ? ' is-scheduled' : ''));
+    it.dataset.id = p.id;
+    it.style.borderLeftColor = p.color || DEFAULT_COLOR;
+    it.appendChild(el('div', 'pool-title', p.model_name));
+    it.appendChild(el('div', 'pool-meta',
+      ['#' + p.id, fmtDur(durSec(p)), p.status.replace('_', ' ')].join(' · ')));
+    if (isScheduled(p)) {
+      it.appendChild(el('div', 'pool-when',
+        T.start + ': ' + fmtDT(parseDT(p.planned_start)).slice(5) + ' · ' + (p.printer_name || '')));
+    }
+    return it;
+  }
+
+  function group(key, cls, title, sub, children) {
+    const d = el('details', cls);
+    d.dataset.key = key;
+    d.open = !closedGroups.has(key);
+    const s = el('summary');
+    s.appendChild(el('span', 'pool-group-title', title));
+    if (sub) s.appendChild(el('span', 'pool-group-sub', sub));
+    d.appendChild(s);
+    children.forEach(c => d.appendChild(c));
+    d.addEventListener('toggle', () => {
+      if (d.open) closedGroups.delete(key); else closedGroups.add(key);
+      saveOpt('closed', JSON.stringify([...closedGroups]));
+    });
+    return d;
+  }
+
+  function nPrints(n) { return T.prints_n + ': ' + n; }
+
+  function partGroup(key, name, sub, prints) {
+    const kids = prints.length ? prints.map(poolItem) : [el('div', 'pool-empty', T.no_prints)];
+    return group(key, 'pool-part', name, sub, kids);
+  }
+
   function renderPool() {
     const q = document.getElementById('pool-search').value.toLowerCase().trim();
     const showFinished = document.getElementById('pool-finished').checked;
-    const items = PRINTS.filter(p => !isScheduled(p) &&
-      (showFinished || !TERMINAL.includes(p.status)) &&
-      (!q || [p.model_name, p.order_id, p.printer_name, p.material, p.part_names]
-               .some(v => v && String(v).toLowerCase().includes(q))));
-    document.getElementById('pool-count').textContent = '(' + items.length + ')';
+    const has = (...vals) => !q || vals.some(v => v && String(v).toLowerCase().includes(q));
+    const visible = PRINTS.filter(p => showFinished || !TERMINAL.includes(p.status));
+    const printHit = p => has(p.model_name, p.printer_name, p.material, '#' + p.id);
+    const shown = new Set();
     pool.innerHTML = '';
-    if (!items.length) {
-      pool.appendChild(el('p', 'sched-hint', T.empty));
-      return;
-    }
-    items.forEach(p => {
-      const it = el('div', 'pool-item');
-      it.dataset.id = p.id;
-      it.style.borderLeftColor = p.color || DEFAULT_COLOR;
-      it.appendChild(el('div', 'pool-title', p.model_name));
-      const meta = ['#' + p.id, fmtDur(durSec(p)), p.status.replace('_', ' ')];
-      if (p.order_id) meta.push(p.order_id);
-      if (p.printer_name) meta.push(p.printer_name);
-      it.appendChild(el('div', 'pool-meta', meta.join(' · ')));
-      pool.appendChild(it);
+
+    ORDERS.forEach(o => {
+      const orderHit = has(o.order_id, o.order_name);
+      const active = ACTIVE_ORDER.includes(o.status);
+      const kids = [];
+      const inOrder = new Set();  // a print made for several parts counts once
+
+      PARTS.filter(pt => pt.order_pk === o.id).forEach(pt => {
+        const partHit = orderHit || has(pt.part_name);
+        const prints = visible.filter(p => p.part_ids.includes(pt.id) && (partHit || printHit(p)));
+        // A part with nothing to print yet is listed only for orders still being worked on.
+        if (!prints.length && !(active && partHit)) return;
+        prints.forEach(p => { shown.add(p.id); inOrder.add(p.id); });
+        const sub = (pt.quantity_needed > 1 ? T.qty + ' ' + pt.quantity_needed + ' · ' : '') +
+                    nPrints(prints.length);
+        kids.push(partGroup('part-' + pt.id, pt.part_name, sub, prints));
+      });
+
+      const loose = visible.filter(p => p.order_pk === o.id && !p.part_ids.length &&
+                                        (orderHit || printHit(p)));
+      if (loose.length) {
+        loose.forEach(p => { shown.add(p.id); inOrder.add(p.id); });
+        kids.push(partGroup('loose-' + o.id, T.no_part, nPrints(loose.length), loose));
+      }
+
+      if (!kids.length && !(active && orderHit && !q)) return;
+      if (!kids.length) kids.push(el('div', 'pool-empty', T.no_prints));
+      const title = o.order_id + (o.order_name ? ' — ' + o.order_name : '');
+      pool.appendChild(group('order-' + o.id, 'pool-order', title,
+        o.status.replace('_', ' ') + ' · ' + nPrints(inOrder.size), kids));
     });
+
+    const orphans = visible.filter(p => !p.order_pk && !p.part_ids.length && printHit(p));
+    if (orphans.length) {
+      orphans.forEach(p => shown.add(p.id));
+      pool.appendChild(group('unassigned', 'pool-order pool-unassigned', T.unassigned,
+        nPrints(orphans.length), orphans.map(poolItem)));
+    }
+
+    const todo = PRINTS.filter(p => shown.has(p.id) && !isScheduled(p)).length;
+    document.getElementById('pool-count').textContent = '(' + todo + ' ' + T.to_schedule + ')';
+    if (!pool.children.length) pool.appendChild(el('p', 'sched-hint', T.empty));
   }
 
   // ── Saving ──────────────────────────────────────────────────────
@@ -430,8 +539,9 @@
     if (drag.mode === 'resize') {
       const left = g.getBoundingClientRect().left;
       const minutes = Math.max(SNAP_MIN, Math.round((e.clientX - left) / pxh * 60 / SNAP_MIN) * SNAP_MIN);
-      drag.newDur = minutes * 60;
-      g.style.width = (minutes / 60 * pxh) + 'px';
+      // Stop at the next print on this printer.
+      drag.newDur = Math.max(60, Math.min(minutes * 60, maxLength(drag.p)));
+      g.style.width = (drag.newDur / 3600 * pxh) + 'px';
       g.querySelector('.sb-meta').textContent = fmtDur(drag.newDur);
       return;
     }
@@ -446,7 +556,8 @@
       g.classList.remove('floating');
       g.style.top = '';
       const x = e.clientX - track.getBoundingClientRect().left - drag.offsetX;
-      const t = snap(xToTime(x));
+      // Dropped on a busy time: move to the first free slot after it.
+      const t = freeStart(drag.p, +track.dataset.printerId, snap(xToTime(x)));
       g.style.left = timeToX(t) + 'px';
       drag.target = { printer_id: +track.dataset.printerId, start: new Date(t) };
       g.querySelector('.sb-meta').textContent = fmtDT(drag.target.start).slice(5) + ' · ' + fmtDur(durSec(drag.p));
@@ -465,7 +576,9 @@
     document.removeEventListener('pointercancel', onCancel);
     document.body.classList.remove('sched-dragging');
     poolPanel.classList.remove('drop-target');
-    if (drag.ghost && drag.mode === 'new') drag.ghost.remove();
+    // Every drop is followed by a re-render, so the dragged element can always go.
+    // (A moved block is the real block; left floating in <body> it stayed on screen.)
+    if (drag.ghost) drag.ghost.remove();
   }
 
   function onUp() {

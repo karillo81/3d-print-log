@@ -1,12 +1,17 @@
+import base64
+import binascii
 import json
+import os
 import re
 import smtplib
 import ssl
+import uuid
 from email.mime.text import MIMEText
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
+from flask import (Flask, render_template, request, redirect, url_for, flash, jsonify, session,
+                   abort, send_from_directory)
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_babel import Babel, _, lazy_gettext as _l
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 import requests as http_client
 import database as db
@@ -120,6 +125,7 @@ def send_notification(subject, body):
 @app.before_request
 def before():
     db.init_db()
+    db.advance_schedule()  # scheduled prints whose time has come are now in progress
     if not request.path.startswith("/static") and request.endpoint not in ("setup", None):
         if not db.has_users():
             return redirect(url_for("setup"))
@@ -367,60 +373,135 @@ def prints_list():
     all_prints = db.get_all_prints()
     unassigned = [p for p in all_prints if not p["part_names"]]
     assigned   = [p for p in all_prints if p["part_names"]]
-    return render_template("prints.html", unassigned=unassigned, assigned=assigned)
+    return render_template("prints.html", unassigned=unassigned, assigned=assigned,
+                           run_counts=db.get_run_counts(), snapshot_counts=db.get_snapshot_counts())
 
 
 # ── Print CRUD ────────────────────────────────────────────────────────────
 
+def _form_estimated_duration(default=None):
+    """Estimated print time in seconds from the form (filled from G-code in the browser).
+
+    Missing field -> keep `default`; empty field -> cleared (None).
+    """
+    if "estimated_duration" not in request.form:
+        return default
+    raw = request.form.get("estimated_duration", "").strip()
+    try:
+        value = int(float(raw)) if raw else None
+    except ValueError:
+        return default
+    return value if value and value > 0 else None
+
+
+def _now_str():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def _form_planned_start(default=None):
+    """'2026-12-15T09:00' from <input type=datetime-local> -> '2026-12-15 09:00'."""
+    if "planned_start" not in request.form:
+        return default
+    raw = request.form.get("planned_start", "").strip().replace("T", " ")[:16]
+    if not raw:
+        return None
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        raise ValueError(_("Planned start is not a valid date and time."))
+
+
+def _parse_print_form(record=None):
+    """Read the create/edit form. Returns a dict of values; raises ValueError with a message.
+
+    Status rules (same for create and edit):
+      planned / scheduled -> 'scheduled' when a printer and a planned start are set, else 'planned'
+      done / failed / cancelled -> finished now unless a finish time is given
+    """
+    f = request.form
+    v = {
+        "model_name": f.get("model_name", "").strip(),
+        "material":   f.get("material", "").strip(),
+        "notes":      f.get("notes", "").strip(),
+        "printer_id": int(f["printer_id"]) if f.get("printer_id") else None,
+        "order_id":   int(f["order_pk"]) if f.get("order_pk") else None,
+        "spool_id":   int(f["spool_id"]) if f.get("spool_id") else None,
+        "part_ids":   [int(x) for x in f.getlist("part_id") if x],
+        "finished_at": f.get("finished_at") or None,
+        "estimated_duration": _form_estimated_duration(record["estimated_duration"] if record else None),
+    }
+    if not v["model_name"]:
+        raise ValueError(_("Model name is required."))
+    try:
+        v["grams"] = float(f["grams"]) if f.get("grams") else None
+    except ValueError:
+        raise ValueError(_("Grams must be a number."))
+
+    status = f.get("status") or (record["status"] if record else "planned")
+    if status not in db.PRINT_STATUSES:
+        status = record["status"] if record else "planned"
+    v["planned_start"] = _form_planned_start(record["planned_start"] if record else None)
+
+    if status in db.WAITING_STATUSES:
+        on_calendar = bool(v["planned_start"] and v["printer_id"])
+        if status == "scheduled" and not on_calendar:
+            raise ValueError(_("To schedule a print, choose a printer and a planned start."))
+        status = "scheduled" if on_calendar else "planned"
+    v["status"] = status
+
+    if status in ("done", "failed", "cancelled") and not v["finished_at"]:
+        v["finished_at"] = _now_str()
+    # Waiting prints have not started: the start is set when they really start.
+    v["started_at"] = (f.get("started_at") or _now_str()) if status not in db.WAITING_STATUSES else _now_str()
+
+    # One printer, one print at a time.
+    if v["planned_start"] and v["printer_id"]:
+        changed = (record is None or v["planned_start"] != record["planned_start"]
+                   or v["printer_id"] != record["printer_id"]
+                   or v["estimated_duration"] != record["estimated_duration"])
+        item = {"planned_start": v["planned_start"], "printer_id": v["printer_id"],
+                "planned_duration": record["planned_duration"] if record else None,
+                "status": status, "print_duration": record["print_duration"] if record else None,
+                "estimated_duration": v["estimated_duration"]}
+        clash = _schedule_conflict(record["id"] if record else None, item) if changed else None
+        if clash:
+            raise ValueError(_("Overlaps another print on this printer") +
+                             f": #{clash['id']} {clash['model_name']}")
+    return v
+
+
+def _render_print_form(action, data, print_id=None, current_part_ids=()):
+    parts_json = json.dumps([{"part_id": p["part_id"], "part_name": p["part_name"],
+                              "order_pk": p["order_pk"]} for p in db.get_all_parts_grouped()])
+    return render_template("form.html", action=action, data=data, print_id=print_id,
+                           printers=db.get_all_printers(), orders=db.get_all_orders(),
+                           parts_json=parts_json, spools=db.get_all_spools(),
+                           current_part_ids=list(current_part_ids),
+                           statuses=db.PRINT_STATUSES,
+                           runs=db.get_runs_for_print(print_id) if print_id else [],
+                           snapshots=db.get_snapshots_for_print(print_id) if print_id else [])
+
+
 @app.route("/print/new", methods=["GET", "POST"])
 @login_required
 def new_print():
-    printers = db.get_all_printers()
-    orders = db.get_all_orders()
-    parts_grouped = db.get_all_parts_grouped()
-    spools = db.get_all_spools()
-    parts_json = json.dumps([{"part_id": p["part_id"], "part_name": p["part_name"],
-                              "order_pk": p["order_pk"]} for p in parts_grouped])
-
     if request.method == "POST":
-        model_name = request.form["model_name"].strip()
-        material   = request.form.get("material", "").strip()
-        grams      = request.form.get("grams") or None
-        notes      = request.form.get("notes", "").strip()
-        started_at = request.form.get("started_at") or datetime.now().strftime("%Y-%m-%d %H:%M")
-        printer_id = request.form.get("printer_id") or None
-        order_id   = request.form.get("order_pk") or None
-        spool_id   = request.form.get("spool_id") or None
-        part_ids   = [int(x) for x in request.form.getlist("part_id") if x]
-
-        if not model_name:
-            flash(_("Model name is required."), "error")
-            return render_template("form.html", action="new", data=request.form,
-                                   printers=printers, orders=orders, parts_json=parts_json,
-                                   spools=spools, current_part_ids=[])
-
         try:
-            grams = float(grams) if grams else None
-        except ValueError:
-            flash(_("Grams must be a number."), "error")
-            return render_template("form.html", action="new", data=request.form,
-                                   printers=printers, orders=orders, parts_json=parts_json,
-                                   spools=spools, current_part_ids=[])
+            v = _parse_print_form()
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return _render_print_form("new", request.form,
+                                      current_part_ids=[int(x) for x in request.form.getlist("part_id") if x])
 
-        printer_id = int(printer_id) if printer_id else None
-        order_id = int(order_id) if order_id else None
-        spool_id = int(spool_id) if spool_id else None
-
-        db.add_print(model_name, material, grams, notes, started_at,
-                     printer_id=printer_id, part_ids=part_ids, order_id=order_id,
-                     spool_id=spool_id)
-        flash(_("Print '%(model_name)s' recorded.", model_name=model_name), "success")
+        db.add_print(v["model_name"], v["material"], v["grams"], v["notes"], v["started_at"],
+                     printer_id=v["printer_id"], part_ids=v["part_ids"], order_id=v["order_id"],
+                     estimated_duration=v["estimated_duration"], spool_id=v["spool_id"],
+                     status=v["status"], planned_start=v["planned_start"],
+                     finished_at=v["finished_at"])
+        flash(_("Print '%(model_name)s' recorded.", model_name=v["model_name"]), "success")
         return redirect(url_for("prints_list"))
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    return render_template("form.html", action="new", data={"started_at": now},
-                           printers=printers, orders=orders, parts_json=parts_json,
-                           spools=spools, current_part_ids=[])
+    return _render_print_form("new", {"started_at": _now_str(), "status": "planned"})
 
 
 @app.route("/print/<int:print_id>/edit", methods=["GET", "POST"])
@@ -431,62 +512,41 @@ def edit_print(print_id):
         flash(_("Print not found."), "error")
         return redirect(url_for("prints_list"))
 
-    printers = db.get_all_printers()
-    orders = db.get_all_orders()
-    parts_grouped = db.get_all_parts_grouped()
-    spools = db.get_all_spools()
-    parts_json = json.dumps([{"part_id": p["part_id"], "part_name": p["part_name"],
-                              "order_pk": p["order_pk"]} for p in parts_grouped])
-
     if request.method == "POST":
-        model_name  = request.form["model_name"].strip()
-        material    = request.form.get("material", "").strip()
-        grams       = request.form.get("grams") or None
-        notes       = request.form.get("notes", "").strip()
-        status      = request.form["status"]
-        finished_at = request.form.get("finished_at") or None
-        printer_id  = request.form.get("printer_id") or None
-        order_id    = request.form.get("order_pk") or None
-        spool_id    = request.form.get("spool_id") or None
-        part_ids    = [int(x) for x in request.form.getlist("part_id") if x]
-
-        if not model_name:
-            flash(_("Model name is required."), "error")
-            return render_template("form.html", action="edit", data=request.form,
-                                   print_id=print_id, printers=printers, orders=orders,
-                                   parts_json=parts_json, spools=spools,
-                                   current_part_ids=db.get_part_ids_for_print(print_id))
-
         try:
-            grams = float(grams) if grams else None
-        except ValueError:
-            flash(_("Grams must be a number."), "error")
-            return render_template("form.html", action="edit", data=request.form,
-                                   print_id=print_id, printers=printers, orders=orders,
-                                   parts_json=parts_json, spools=spools,
-                                   current_part_ids=db.get_part_ids_for_print(print_id))
+            v = _parse_print_form(record)
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return _render_print_form("edit", request.form, print_id,
+                                      [int(x) for x in request.form.getlist("part_id") if x])
 
-        if status in ("done", "failed", "cancelled") and not finished_at:
-            finished_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-        printer_id = int(printer_id) if printer_id else None
-        order_id = int(order_id) if order_id else None
-        spool_id = int(spool_id) if spool_id else None
-
-        db.update_print(print_id, model_name, material, grams, notes, status, finished_at,
+        db.update_print(print_id, v["model_name"], v["material"], v["grams"], v["notes"],
+                        v["status"], v["finished_at"],
                         print_duration=record["print_duration"],
                         total_duration=record["total_duration"],
-                        printer_id=printer_id, part_ids=part_ids, order_id=order_id,
-                        estimated_duration=record["estimated_duration"],
-                        spool_id=spool_id)
-        flash(_("Print '%(model_name)s' updated.", model_name=model_name), "success")
+                        printer_id=v["printer_id"], part_ids=v["part_ids"], order_id=v["order_id"],
+                        estimated_duration=v["estimated_duration"], spool_id=v["spool_id"])
+        db.update_print_schedule(print_id, planned_start=v["planned_start"])
+        db.advance_schedule()
+        flash(_("Print '%(model_name)s' updated.", model_name=v["model_name"]), "success")
         return redirect(url_for("prints_list"))
 
-    current_part_ids = db.get_part_ids_for_print(print_id)
-    return render_template("form.html", action="edit", data=dict(record),
-                           print_id=print_id, printers=printers, orders=orders,
-                           parts_json=parts_json, spools=spools,
-                           current_part_ids=current_part_ids)
+    return _render_print_form("edit", dict(record), print_id, db.get_part_ids_for_print(print_id))
+
+
+@app.route("/print/<int:print_id>/repeat", methods=["POST"])
+@login_required
+def repeat_print(print_id):
+    record = db.get_print(print_id)
+    if not record:
+        flash(_("Print not found."), "error")
+    elif record["status"] not in ("done", "failed", "cancelled"):
+        flash(_("Only a finished print can be repeated."), "error")
+    else:
+        db.repeat_print(print_id)
+        flash(_("Print '%(model_name)s' is planned again. Earlier runs are kept in its history.",
+                model_name=record["model_name"]), "success")
+    return redirect(request.referrer or url_for("prints_list"))
 
 
 @app.route("/print/<int:print_id>/delete", methods=["POST"])
@@ -494,7 +554,10 @@ def edit_print(print_id):
 def delete_print(print_id):
     record = db.get_print(print_id)
     if record:
+        snapshots = db.get_snapshots_for_print(print_id)
         db.delete_print(print_id)
+        for snap in snapshots:
+            _remove_snapshot_file(snap)
         flash(_("Print '%(model_name)s' deleted.", model_name=record["model_name"]), "success")
     return redirect(url_for("prints_list"))
 
@@ -503,22 +566,62 @@ def delete_print(print_id):
 
 SCHEDULE_FIELDS = ("id", "model_name", "material", "status", "printer_id", "printer_name",
                    "order_id", "part_names", "started_at", "estimated_duration",
-                   "print_duration", "planned_start", "planned_duration", "color")
+                   "print_duration", "planned_start", "planned_duration", "color",
+                   "order_pk", "order_name")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-def _schedule_item(row):
-    return {k: row[k] for k in SCHEDULE_FIELDS}
+def _schedule_item(row, part_ids=None):
+    item = {k: row[k] for k in SCHEDULE_FIELDS}
+    item["part_ids"] = part_ids if part_ids is not None else db.get_part_ids_for_print(row["id"])
+    return item
+
+
+def _schedule_length(p):
+    """Length of a block in the calendar, in seconds (same rule as durInfo() in schedule.html)."""
+    if p.get("planned_duration"):
+        return p["planned_duration"]
+    if p.get("status") == "done" and p.get("print_duration"):
+        return p["print_duration"]
+    return p.get("estimated_duration") or 3600
+
+
+def _schedule_conflict(print_id, item):
+    """The first print on the same printer whose time crosses `item`, or None."""
+    if not item.get("planned_start") or not item.get("printer_id"):
+        return None
+    def parse(s):
+        return datetime.strptime(s[:16].replace("T", " "), "%Y-%m-%d %H:%M")
+
+    start = parse(item["planned_start"])
+    end = start + timedelta(seconds=_schedule_length(item))
+    for row in db.get_all_prints():
+        other = {k: row[k] for k in SCHEDULE_FIELDS}
+        if (other["id"] == print_id or other["printer_id"] != item["printer_id"]
+                or not other["planned_start"]):
+            continue
+        o_start = parse(other["planned_start"])
+        o_end = o_start + timedelta(seconds=_schedule_length(other))
+        if start < o_end and o_start < end:
+            return other
+    return None
 
 
 @app.route("/schedule")
 @login_required
 def schedule():
-    prints = [_schedule_item(p) for p in db.get_all_prints()]
+    part_map = db.get_print_part_map()
+    prints = [_schedule_item(p, part_map.get(p["id"], [])) for p in db.get_all_prints()]
     used_printer_ids = {p["printer_id"] for p in prints if p["planned_start"]}
     printers = [{"id": pr["id"], "name": pr["name"]} for pr in db.get_all_printers()
                 if pr["is_active"] or pr["id"] in used_printer_ids]
-    return render_template("schedule.html", prints=prints, printers=printers)
+    # Sidebar tree: order -> part -> prints
+    orders = [{"id": o["id"], "order_id": o["order_id"], "order_name": o["order_name"],
+               "status": o["status"]} for o in db.get_all_orders()]
+    parts = [{"id": pt["part_id"], "order_pk": pt["order_pk"], "part_name": pt["part_name"],
+              "quantity_needed": pt["quantity_needed"]} for pt in db.get_all_parts_grouped()]
+    return render_template("schedule.html", prints=prints, printers=printers,
+                           orders=orders, parts=parts)
 
 
 @app.route("/api/schedule/<int:print_id>", methods=["POST"])
@@ -553,7 +656,17 @@ def api_schedule(print_id):
     except (TypeError, ValueError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
+    # One printer prints one thing at a time: refuse a slot that crosses another print.
+    item = dict(_schedule_item(db.get_print(print_id)), **fields)
+    moved = any(k in fields for k in ("planned_start", "printer_id", "planned_duration"))
+    clash = _schedule_conflict(print_id, item) if moved else None
+    if clash:
+        return jsonify({"ok": False, "error": _(
+            "Overlaps another print on this printer") + f": #{clash['id']} {clash['model_name']}"}), 409
+
     db.update_print_schedule(print_id, **fields)
+    db.sync_waiting_status(print_id)   # on the calendar = scheduled, taken off = planned
+    db.advance_schedule()              # placed in the past = already in progress
     return jsonify({"ok": True, "print": _schedule_item(db.get_print(print_id))})
 
 
@@ -640,8 +753,19 @@ def moonraker_webhook():
         printer_id = db.add_printer(printer_name, "", now)
         was_new = True
 
-    db.add_print(file_name, filament_type, grams, "via Moonraker", now,
-                 printer_id=printer_id, estimated_duration=estimated_duration)
+    # A print planned in the app for this file starts now: promote it instead of
+    # creating a second, unassigned record.
+    planned = db.find_planned_for_file(file_name, printer_id, now)
+    if planned:
+        db.start_planned_print(planned["id"], now, printer_id, material=filament_type,
+                               grams=grams, estimated_duration=estimated_duration)
+        if db.get_part_ids_for_print(planned["id"]):
+            return jsonify({"ok": True, "file": file_name, "printer": printer_name,
+                            "printer_registered": was_new, "print_id": planned["id"],
+                            "matched_planned": True})
+    else:
+        db.add_print(file_name, filament_type, grams, "via Moonraker", now,
+                     printer_id=printer_id, estimated_duration=estimated_duration)
 
     subject = f"[Print Log] New print: {file_name} on {printer_name}"
     body = (
@@ -654,6 +778,375 @@ def moonraker_webhook():
     send_notification(subject, body)  # errors silently swallowed
 
     return jsonify({"ok": True, "file": file_name, "printer": printer_name, "printer_registered": was_new})
+
+
+# ── Home Assistant: "print finished" webhook + snapshots ─────────────────
+#
+# Home Assistant calls POST /api/ha/print-finished when a print ends. The app finds the
+# print it belongs to, closes it (a run goes to its history) and stores a camera snapshot
+# with that run. Every call is kept in webhook_events; calls that match no print wait
+# on the Webhooks page to be linked by hand.
+
+SNAPSHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "snapshots")
+SNAPSHOT_MAX_BYTES = 15 * 1024 * 1024
+DUPLICATE_WINDOW = timedelta(minutes=30)
+TERMINAL = ("done", "failed", "cancelled")
+
+# Moonraker / Home Assistant print states -> print status. Other states are ignored,
+# so an automation that fires on every state change cannot close a running print.
+FINISH_STATUS_MAP = {
+    "complete": "done", "completed": "done", "done": "done", "finished": "done",
+    "success": "done", "ok": "done",
+    "error": "failed", "failed": "failed", "failure": "failed",
+    "klippy_shutdown": "failed", "klippy_disconnect": "failed",
+    "cancelled": "cancelled", "canceled": "cancelled", "cancel": "cancelled", "stopped": "cancelled",
+}
+
+
+def _api_key_ok():
+    key = request.headers.get("X-Api-Key") or request.args.get("apikey")
+    return bool(key) and key == db.get_api_key()
+
+
+def _image_type(data):
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg", "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png", "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp", "webp"
+    if data[:4] == b"GIF8":
+        return "image/gif", "gif"
+    return None, None
+
+
+def _store_snapshot(data, source, print_id=None, run_id=None, event_id=None):
+    """Save image bytes to SNAPSHOT_DIR and record them. Raises ValueError if not an image."""
+    if not data:
+        raise ValueError("the image is empty")
+    if len(data) > SNAPSHOT_MAX_BYTES:
+        raise ValueError("the image is larger than 15 MB")
+    content_type, ext = _image_type(data)
+    if not content_type:
+        raise ValueError("not a JPEG, PNG, WebP or GIF image")
+    os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+    name = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}.{ext}"
+    with open(os.path.join(SNAPSHOT_DIR, name), "wb") as fh:
+        fh.write(data)
+    return db.add_snapshot(name, content_type, source[:300], _now_str(), print_id, run_id, event_id)
+
+
+def _remove_snapshot_file(row):
+    try:
+        os.remove(os.path.join(SNAPSHOT_DIR, row["file_name"]))
+    except OSError:
+        pass
+
+
+def _ha_fetch(target):
+    """Image bytes from a camera entity (camera.xyz, through Home Assistant) or an http(s) URL."""
+    ha_url = (db.get_setting("ha_url") or "").strip().rstrip("/")
+    token = db.get_setting("ha_token") or ""
+    if target.startswith("camera."):
+        if not ha_url:
+            raise ValueError("Home Assistant URL is not set (Admin > Home Assistant)")
+        url = f"{ha_url}/api/camera_proxy/{target}"
+    elif target.startswith(("http://", "https://")):
+        url = target
+    else:
+        raise ValueError(f"unknown camera '{target}': use camera.xyz or an http(s) URL")
+    headers = {}
+    if token and ha_url and url.startswith(ha_url):
+        headers["Authorization"] = f"Bearer {token}"   # the token never goes to other hosts
+    resp = http_client.get(url, headers=headers, timeout=10)
+    resp.raise_for_status()
+    return resp.content
+
+
+def _snapshot_from_request(data, printer):
+    """(image bytes, source) from the request, or (None, None) when none was offered.
+
+    Tried in order: uploaded file 'snapshot', 'snapshot_base64', 'snapshot_url',
+    'camera', then the printer's Home Assistant camera.
+    """
+    upload = request.files.get("snapshot")
+    if upload and upload.filename:
+        return upload.read(SNAPSHOT_MAX_BYTES + 1), "upload"
+    b64 = data.get("snapshot_base64")
+    if b64:
+        b64 = str(b64)
+        if b64.startswith("data:"):
+            b64 = b64.split(",", 1)[-1]
+        return base64.b64decode(b64), "base64"
+    target = str(data.get("snapshot_url") or data.get("camera")
+                 or (printer["ha_camera"] if printer else "") or "").strip()
+    if target:
+        return _ha_fetch(target), target
+    return None, None
+
+
+def _num(value):
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _parse_when(value):
+    """'YYYY-MM-DD HH:MM[:SS]', ISO 8601 (as HA's now() gives) or a unix timestamp."""
+    if value in (None, ""):
+        return None
+    n = _num(value)
+    if n and n > 10**9:
+        return datetime.fromtimestamp(n).strftime("%Y-%m-%d %H:%M")
+    text = str(value).strip().replace("T", " ")[:16]
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+@app.route("/api/ha/print-finished", methods=["POST"])
+def ha_print_finished():
+    if not _api_key_ok():
+        return jsonify({"ok": False, "error": "invalid or missing API key"}), 401
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):           # multipart / form post
+        data = request.form.to_dict()
+        if data.get("payload"):
+            try:
+                data.update(json.loads(data.pop("payload")))
+            except ValueError:
+                pass
+
+    now = _now_str()
+    printer_ref = str(data.get("printer") or data.get("printer_name") or data.get("title") or "").strip()
+    file_name = str(data.get("file") or data.get("file_name") or data.get("filename") or "").strip()
+    raw_status = str(data.get("status") or data.get("state") or "complete").strip().lower()
+    status = FINISH_STATUS_MAP.get(raw_status)
+
+    printer = db.find_printer(printer_ref)
+    printer_id = printer["id"] if printer else None
+    if printer:
+        db.touch_printer(printer_id, now)
+
+    mm = _num(data.get("filament_used"))
+    parsed = {
+        "status": status,
+        "finished_at": _parse_when(data.get("finished_at")) or now,
+        "print_duration": int(_num(data.get("print_duration")) or 0) or None,
+        "total_duration": int(_num(data.get("total_duration")) or 0) or None,
+        "grams": _num(data.get("grams")) or (round(mm * GRAMS_PER_MM, 1) if mm else None),
+    }
+    logged = {k: v for k, v in data.items() if k != "snapshot_base64"}
+    logged["_parsed"] = parsed
+
+    def record(result, message, print_id=None, run_id=None):
+        return db.add_webhook_event(now, "home_assistant", printer_ref, printer_id, file_name,
+                                    raw_status, json.dumps(logged, ensure_ascii=False), result,
+                                    print_id, run_id, message)
+
+    if status is None:
+        event_id = record("ignored", f"state '{raw_status}' is not a finish")
+        return jsonify({"ok": True, "result": "ignored", "event_id": event_id,
+                        "message": f"state '{raw_status}' is not a finish, nothing changed"})
+
+    # Which print is it?
+    target, how = None, ""
+    if str(data.get("print_id") or "").strip().isdigit():
+        target = db.get_print(int(data["print_id"]))
+        how = "print_id"
+    if not target:
+        target, how = db.find_print_to_close(printer_id, file_name, now)
+
+    run_id = None
+    if target:
+        run_id = db.finish_print(target["id"], status, parsed["finished_at"], parsed["grams"],
+                                 parsed["print_duration"], parsed["total_duration"])
+        result = "closed" if run_id else "duplicate"
+        if not run_id:
+            how = "print was already finished"
+            run_id = db.get_latest_run_id(target["id"])
+    else:
+        since = (datetime.now() - DUPLICATE_WINDOW).strftime("%Y-%m-%d %H:%M")
+        target = db.find_recently_finished(printer_id, file_name, since)
+        if target:
+            result, how = "duplicate", "print was already finished"
+            run_id = db.get_latest_run_id(target["id"])
+        else:
+            result = "unmatched"
+    if not printer and printer_ref:
+        how += f"; printer '{printer_ref}' is not in the app"
+
+    print_id = target["id"] if target else None
+    event_id = record(result, how, print_id, run_id)
+
+    # Snapshot: kept with the run, or with the event until it is linked. A repeated
+    # report does not add a second picture to a run that has one.
+    snapshot_id = None
+    if not (result == "duplicate" and run_id and db.run_has_snapshot(run_id)):
+        try:
+            image, source = _snapshot_from_request(data, printer)
+            if image is not None:
+                snapshot_id = _store_snapshot(image, source, print_id, run_id, event_id)
+        except (ValueError, binascii.Error, http_client.RequestException) as exc:
+            how += f"; snapshot failed: {exc}"
+            db.update_webhook_event(event_id, message=how)
+
+    if result == "unmatched":
+        send_notification(
+            f"[Print Log] Finished print not matched: {file_name or '?'} on {printer_ref or '?'}",
+            f"Home Assistant reported a finished print the app could not match ({how}).\n\n"
+            f"File:    {file_name or '-'}\nPrinter: {printer_ref or '-'}\nState:   {raw_status}\n"
+            f"Time:    {now}\n\nLink it to a print at: /webhooks",
+        )
+
+    return jsonify({"ok": True, "result": result, "event_id": event_id, "print_id": print_id,
+                    "run_id": run_id, "snapshot_id": snapshot_id, "message": how})
+
+
+@app.context_processor
+def inject_unmatched_events():
+    if current_user.is_authenticated:
+        return {"unmatched_events": db.count_unmatched_events()}
+    return {}
+
+
+@app.route("/webhooks")
+@login_required
+def webhook_events():
+    prints = db.get_all_prints()
+    open_prints = [p for p in prints if p["status"] not in TERMINAL]
+    finished = sorted((p for p in prints if p["status"] in TERMINAL),
+                      key=lambda p: p["finished_at"] or "", reverse=True)[:30]
+    return render_template("webhooks.html", events=db.get_webhook_events(),
+                           open_prints=open_prints, finished_prints=finished)
+
+
+@app.route("/webhooks/<int:event_id>/link", methods=["POST"])
+@login_required
+def link_webhook_event(event_id):
+    event = db.get_webhook_event(event_id)
+    print_id = request.form.get("print_id", type=int)
+    record = db.get_print(print_id) if print_id else None
+    if not event or not record:
+        flash(_("Choose a print to link."), "error")
+        return redirect(url_for("webhook_events"))
+    try:
+        parsed = json.loads(event["payload"] or "{}").get("_parsed") or {}
+    except ValueError:
+        parsed = {}
+    run_id = db.finish_print(print_id, parsed.get("status") or "done",
+                             parsed.get("finished_at") or event["received_at"],
+                             parsed.get("grams"), parsed.get("print_duration"),
+                             parsed.get("total_duration"))
+    if not run_id:
+        run_id = db.get_latest_run_id(print_id)   # already finished: only attach the snapshot
+    db.attach_event_snapshots(event_id, print_id, run_id)
+    db.update_webhook_event(event_id, result="linked", print_id=print_id, run_id=run_id,
+                            message=f"linked by {current_user.username}")
+    flash(_("Webhook linked to print '%(model_name)s'.", model_name=record["model_name"]), "success")
+    return redirect(url_for("webhook_events"))
+
+
+@app.route("/webhooks/<int:event_id>/dismiss", methods=["POST"])
+@login_required
+def dismiss_webhook_event(event_id):
+    if db.get_webhook_event(event_id):
+        db.update_webhook_event(event_id, result="dismissed",
+                                message=f"dismissed by {current_user.username}")
+    return redirect(url_for("webhook_events"))
+
+
+@app.route("/snapshot/<int:snapshot_id>")
+@login_required
+def snapshot_image(snapshot_id):
+    row = db.get_snapshot(snapshot_id)
+    if not row:
+        abort(404)
+    resp = send_from_directory(SNAPSHOT_DIR, row["file_name"], mimetype=row["content_type"],
+                               max_age=86400)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+@app.route("/print/<int:print_id>/snapshot", methods=["POST"])
+@login_required
+def upload_snapshot(print_id):
+    record = db.get_print(print_id)
+    upload = request.files.get("snapshot")
+    if not record or not upload or not upload.filename:
+        flash(_("Choose an image to upload."), "error")
+        return redirect(url_for("edit_print", print_id=print_id))
+    run_id = db.get_latest_run_id(print_id) if record["status"] in TERMINAL else None
+    try:
+        _store_snapshot(upload.read(SNAPSHOT_MAX_BYTES + 1), "manual", print_id, run_id)
+        flash(_("Snapshot saved."), "success")
+    except ValueError as exc:
+        flash(_("Snapshot not saved: %(exc)s", exc=exc), "error")
+    return redirect(url_for("edit_print", print_id=print_id) + "#snapshots")
+
+
+@app.route("/snapshot/<int:snapshot_id>/delete", methods=["POST"])
+@login_required
+def delete_snapshot(snapshot_id):
+    row = db.get_snapshot(snapshot_id)
+    if row:
+        db.delete_snapshot(snapshot_id)
+        _remove_snapshot_file(row)
+        flash(_("Snapshot deleted."), "success")
+    return redirect((request.referrer or url_for("prints_list")).split("#")[0] + "#snapshots")
+
+
+# ── Admin: Home Assistant connection ─────────────────────────────────────
+
+@app.route("/admin/home-assistant")
+@admin_required
+def admin_home_assistant():
+    return render_template("home_assistant.html",
+                           ha_url=db.get_setting("ha_url") or "",
+                           has_token=bool(db.get_setting("ha_token")),
+                           api_key=db.get_api_key(), printers=db.get_all_printers(),
+                           app_url=request.host_url.rstrip("/"))
+
+
+@app.route("/admin/home-assistant/save", methods=["POST"])
+@admin_required
+def admin_home_assistant_save():
+    db.set_setting("ha_url", request.form.get("ha_url", "").strip().rstrip("/"))
+    token = request.form.get("ha_token", "").strip()
+    if token:
+        db.set_setting("ha_token", token)
+    elif "clear_token" in request.form:
+        db.set_setting("ha_token", "")
+    flash(_("Home Assistant settings saved."), "success")
+    return redirect(url_for("admin_home_assistant"))
+
+
+@app.route("/admin/home-assistant/test", methods=["POST"])
+@admin_required
+def admin_home_assistant_test():
+    camera = request.form.get("camera", "").strip()
+    try:
+        if camera:
+            image = _ha_fetch(camera)
+            if not _image_type(image)[0]:
+                raise ValueError("the answer is not an image")
+            flash(_("Snapshot OK: got a %(kb)s kB image from %(camera)s.",
+                    kb=len(image) // 1024, camera=camera), "success")
+        else:
+            ha_url = (db.get_setting("ha_url") or "").rstrip("/")
+            if not ha_url:
+                raise ValueError("Home Assistant URL is not set")
+            resp = http_client.get(f"{ha_url}/api/", timeout=10, headers={
+                "Authorization": f"Bearer {db.get_setting('ha_token') or ''}"})
+            resp.raise_for_status()
+            flash(_("Connected to Home Assistant."), "success")
+    except (ValueError, http_client.RequestException) as exc:
+        flash(_("Home Assistant test failed: %(exc)s", exc=exc), "error")
+    return redirect(url_for("admin_home_assistant"))
 
 
 # ── Check status against Moonraker ──────────────────────────────────────
@@ -774,13 +1267,14 @@ def admin_edit_printer(printer_id):
         name          = request.form.get("name", "").strip()
         moonraker_url = request.form.get("moonraker_url", "").strip()
         is_active     = "is_active" in request.form
+        ha_camera     = request.form.get("ha_camera", "").strip()
 
         if not name:
             flash(_("Printer name is required."), "error")
             return render_template("printer_edit.html", printer=printer)
 
         try:
-            db.update_printer(printer_id, name, moonraker_url, is_active)
+            db.update_printer(printer_id, name, moonraker_url, is_active, ha_camera=ha_camera)
             flash(_("Printer '%(name)s' updated.", name=name), "success")
         except Exception:
             flash(_("Printer name '%(name)s' already exists.", name=name), "error")

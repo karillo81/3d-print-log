@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Webhooks') }} — 3D Print Log{% endblock %}
+
+{% block content %}
+{% set result_labels = {
+  'closed': _('Closed'), 'duplicate': _('Repeated'), 'unmatched': _('Not matched'),
+  'linked': _('Linked'), 'dismissed': _('Dismissed'), 'ignored': _('Ignored')
+} %}
+{% set status_labels_all = {
+  'planned': _('Planned'), 'scheduled': _('Scheduled'), 'in_progress': _('In progress')
+} %}
+
+    <div class="page-header">
+      <h2>{{ _('Webhooks from Home Assistant') }}</h2>
+    </div>
+    <p style="color:#6b7280; font-size:13px; margin:-6px 0 16px;">
+      {{ _('Every "print finished" call is listed here. A matched call closes the print and stores the snapshot with its run. A call that matches no print waits here: link it to the right print, or dismiss it.') }}
+      {% if current_user.is_admin %}<a href="{{ url_for('admin_home_assistant') }}">{{ _('Home Assistant setup') }}</a>{% endif %}
+    </p>
+
+    {% if events %}
+    <table class="prints-table webhook-table">
+      <thead>
+        <tr>
+          <th>{{ _('Received') }}</th>
+          <th>{{ _('Printer') }}</th>
+          <th>{{ _('File') }}</th>
+          <th>{{ _('State') }}</th>
+          <th>{{ _('Result') }}</th>
+          <th>{{ _('Print') }}</th>
+          <th>{{ _('Snapshot') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in events %}
+        <tr class="{{ 'row-attention' if e.result == 'unmatched' }}">
+          <td class="timestamp">{{ e.received_at }}</td>
+          <td>{{ e.printer_name or '—' }}</td>
+          <td class="model-name">{{ e.file_name or '—' }}</td>
+          <td>{{ e.job_status or '—' }}</td>
+          <td>
+            <span class="badge badge-ev-{{ e.result }}">{{ result_labels[e.result] or e.result }}</span>
+            {% if e.message %}<div class="ev-message">{{ e.message }}</div>{% endif %}
+          </td>
+          <td>
+            {% if e.print_id %}
+              <a href="{{ url_for('edit_print', print_id=e.print_id) }}">#{{ e.print_id }} {{ e.print_name or '' }}</a>
+            {% elif e.result == 'unmatched' %}
+              <form method="post" action="{{ url_for('link_webhook_event', event_id=e.id) }}" class="ev-link-form">
+                <select name="print_id" required>
+                  <option value="">{{ _('— choose print —') }}</option>
+                  {% if open_prints %}
+                  <optgroup label="{{ _('Not finished') }}">
+                    {% for p in open_prints %}
+                    <option value="{{ p.id }}">#{{ p.id }} {{ p.model_name }}{% if p.printer_name %} · {{ p.printer_name }}{% endif %} ({{ status_labels_all[p.status] or p.status }})</option>
+                    {% endfor %}
+                  </optgroup>
+                  {% endif %}
+                  {% if finished_prints %}
+                  <optgroup label="{{ _('Already finished (add snapshot only)') }}">
+                    {% for p in finished_prints %}
+                    <option value="{{ p.id }}">#{{ p.id }} {{ p.model_name }} · {{ p.finished_at or '' }}</option>
+                    {% endfor %}
+                  </optgroup>
+                  {% endif %}
+                </select>
+                <button class="btn btn-primary btn-sm" type="submit">{{ _('Link') }}</button>
+              </form>
+              <form method="post" action="{{ url_for('dismiss_webhook_event', event_id=e.id) }}" style="display:inline;">
+                <button class="btn btn-secondary btn-sm" type="submit">{{ _('Dismiss') }}</button>
+              </form>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if e.snapshot_id %}
+              <a href="{{ url_for('snapshot_image', snapshot_id=e.snapshot_id) }}" target="_blank">
+                <img class="snap-thumb" src="{{ url_for('snapshot_image', snapshot_id=e.snapshot_id) }}" alt="" loading="lazy">
+              </a>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">{{ _('No webhooks received yet.') }}</p>
+    {% endif %}
+{% endblock %}

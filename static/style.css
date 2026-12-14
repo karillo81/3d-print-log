@@ -65,6 +65,8 @@ main {
   border-top: 3px solid #d1d5db;
 }
 .stat-card.status-done       { border-top-color: #10b981; }
+.stat-card.status-planned    { border-top-color: #6366f1; }
+.stat-card.status-scheduled  { border-top-color: #06b6d4; }
 .stat-card.status-running    { border-top-color: #f59e0b; }
 .stat-card.status-failed     { border-top-color: #ef4444; }
 .stat-card.status-unassigned { border-top-color: #8b5cf6; }
@@ -100,6 +102,9 @@ main {
   text-transform: capitalize;
   white-space: nowrap;
 }
+.badge-planned     { background: #e0e7ff; color: #3730a3; }
+.badge-scheduled   { background: #cffafe; color: #155e75; }
+.run-count { font-size: 11px; color: #6b7280; background: #f3f4f6; border-radius: 8px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
 .badge-done        { background: #d1fae5; color: #065f46; }
 .badge-in_progress { background: #fef3c7; color: #92400e; }
 .badge-failed      { background: #fee2e2; color: #991b1b; }
@@ -393,6 +398,27 @@ body.wide main { max-width: none; }
 .pool-item:hover { background: #eef2ff; }
 .pool-title { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pool-meta  { font-size: 11px; color: #6b7280; margin-top: 2px; }
+.pool-when  { font-size: 11px; color: #1d4ed8; margin-top: 2px; }
+.pool-item.is-scheduled { background: #fff; opacity: .75; }
+.pool-item.is-scheduled:hover { opacity: 1; }
+
+/* Sidebar tree: order → part → prints */
+.pool-order { border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 8px; background: #fff; }
+.pool-order > summary {
+  padding: 6px 8px; cursor: pointer; background: #f3f4f6; border-radius: 6px;
+}
+.pool-order[open] > summary { border-radius: 6px 6px 0 0; }
+.pool-order > *:not(summary) { margin: 6px 6px 0; }
+.pool-order > *:last-child { margin-bottom: 6px; }
+.pool-unassigned > summary { background: #f5f3ff; }
+.pool-part > summary { padding: 3px 2px; cursor: pointer; }
+.pool-part > .pool-item, .pool-part > .pool-empty { margin-left: 12px; }
+.pool-order summary::marker, .pool-part summary::marker { color: #9ca3af; }
+.pool-order > summary::-webkit-details-marker, .pool-part > summary::-webkit-details-marker { color: #9ca3af; }
+.pool-group-title { font-weight: 600; font-size: 13px; word-break: break-word; }
+.pool-part .pool-group-title { font-weight: 500; }
+.pool-group-sub { display: block; font-size: 11px; color: #6b7280; margin-left: 14px; }
+.pool-empty { font-size: 12px; color: #9ca3af; font-style: italic; padding: 2px 0 6px; }
 
 .sched-main { flex: 1; min-width: 0; }
 .sched-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
@@ -500,3 +526,31 @@ body.sched-dragging, body.sched-dragging * { cursor: grabbing !important; }
   .sched-sidebar { width: 100%; position: static; max-height: 240px; }
 }
 .color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+/* ── Home Assistant webhooks + snapshots ─────────────────────────────── */
+.nav-badge { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px;
+  background:#dc2626; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; }
+.snap-count { font-size:12px; color:#2563eb; text-decoration:none; margin-left:4px; white-space:nowrap; }
+.snap-thumb { width:64px; height:48px; object-fit:cover; border-radius:4px; border:1px solid #e5e7eb;
+  vertical-align:middle; margin-right:4px; background:#f3f4f6; }
+.snap-gallery { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; margin-bottom:12px; }
+.snap-card { margin:0; border:1px solid #e5e7eb; border-radius:8px; overflow:hidden; background:#fff; }
+.snap-card img { display:block; width:100%; aspect-ratio:4 / 3; object-fit:cover; background:#f3f4f6; }
+.snap-card figcaption { padding:6px 8px; font-size:12px; color:#6b7280; }
+.snap-card:target { outline:3px solid #2563eb; }
+.snap-upload { display:flex; gap:8px; align-items:center; margin-top:8px; }
+.link-button { background:none; border:none; color:#dc2626; cursor:pointer; font-size:13px; padding:0 2px; }
+.webhook-table td { vertical-align:top; }
+.webhook-table tr.row-attention td { background:#fef3c7; }
+.ev-message { font-size:11px; color:#6b7280; margin-top:3px; max-width:260px; }
+.ev-link-form { display:inline-flex; gap:6px; align-items:center; margin-bottom:4px; }
+.ev-link-form select { max-width:260px; padding:4px 6px; font-size:12px; }
+.badge-ev-closed, .badge-ev-linked { background:#dcfce7; color:#166534; }
+.badge-ev-unmatched { background:#fee2e2; color:#991b1b; }
+.badge-ev-duplicate, .badge-ev-ignored, .badge-ev-dismissed { background:#f3f4f6; color:#4b5563; }
+.ha-test-form { display:flex; gap:8px; margin-top:14px; padding-top:14px; border-top:1px solid #e5e7eb; }
+.ha-test-form input { flex:1; }
+.ha-fields td { font-size:12px; vertical-align:top; }
+.ha-fields td:first-child { white-space:nowrap; }
+.ha-rules { font-size:13px; color:#374151; padding-left:20px; line-height:1.6; }
+.table-scroll { overflow-x:auto; }

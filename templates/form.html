@@ -9,6 +9,17 @@
             action="{{ url_for('edit_print', print_id=print_id) if action == 'edit' else url_for('new_print') }}">
 
         <div class="form-group">
+          <label for="gcode_file">{{ _('G-code file') }}</label>
+          <div id="gcode-drop" tabindex="0" role="button"
+               style="border:2px dashed #9ca3af; border-radius:8px; padding:18px; text-align:center; cursor:pointer; color:#6b7280; transition:background .15s, border-color .15s;">
+            <div id="gcode-drop-text">{{ _('Drop a G-code file here or click to choose one') }}</div>
+            <div style="font-size:0.85em; margin-top:4px;">{{ _('Fills in print time, filament weight, material and file name. The file is only read in your browser, not uploaded.') }}</div>
+            <input id="gcode_file" type="file" accept=".gcode,.gco,.g,.gc,.nc" style="display:none;">
+          </div>
+          <div id="gcode-result" style="margin-top:6px; font-size:0.9em;"></div>
+        </div>
+
+        <div class="form-group">
           <label for="model_name">{{ _('Model / File name') }} <span class="required">*</span></label>
           <input id="model_name" name="model_name" type="text" required
                  value="{{ data.model_name or '' }}" placeholder="{{ _('e.g. bracket_v3.gcode') }}">
@@ -81,39 +92,58 @@
           <div id="form-parts-checkboxes" style="display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #d1d5db; border-radius:6px; min-height:40px;"></div>
         </div>
 
+        <div class="form-group">
+          <label for="estimated_duration_text">{{ _('Estimated print time') }}</label>
+          <input id="estimated_duration_text" type="text" autocomplete="off"
+                 value="{{ data.estimated_duration | duration if data.estimated_duration else '' }}"
+                 placeholder="{{ _('e.g. 2h 30m (filled from G-code)') }}">
+          <input id="estimated_duration" name="estimated_duration" type="hidden"
+                 value="{{ data.estimated_duration or '' }}">
+        </div>
+
+        {% set status_labels = {
+             'planned': _('Planned'), 'scheduled': _('Scheduled'), 'in_progress': _('In progress'),
+             'done': _('Done'), 'failed': _('Failed'), 'cancelled': _('Cancelled')} %}
         <div class="form-row">
           <div class="form-group">
+            <label for="status">{{ _('Status') }}</label>
+            <select id="status" name="status" onchange="toggleStatusFields()">
+              {% for s in statuses %}
+              <option value="{{ s }}" {% if (data.status or 'planned') == s %}selected{% endif %}>{{ status_labels[s] }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="planned_start">{{ _('Planned start') }}</label>
+            <input id="planned_start" name="planned_start" type="datetime-local"
+                   value="{{ (data.planned_start or '') | replace(' ', 'T') }}">
+          </div>
+        </div>
+        <small style="color:#6b7280; display:block; margin:-8px 0 14px;">{{ _('Planned: not on the calendar yet. Scheduled: has a printer and a planned start (set here or in the schedule). At the planned start it switches to in progress, also when the printer starts the file. When it finishes, the run is saved in the history and the print can be repeated.') }}</small>
+
+        <div class="form-row">
+          {% if action != 'edit' %}
+          <div class="form-group" id="started-at-group">
             <label for="started_at">{{ _('Started at') }}</label>
             <input id="started_at" name="started_at" type="datetime-local"
-                   value="{{ data.started_at or '' }}">
+                   value="{{ (data.started_at or '') | replace(' ', 'T') }}">
           </div>
-          {% if action == 'edit' %}
+          {% elif data.status not in ('planned', 'scheduled') %}
           <div class="form-group">
-            <label for="finished_at">{{ _('Finished at') }}</label>
-            <input id="finished_at" name="finished_at" type="datetime-local"
-                   value="{{ data.finished_at or '' }}">
+            <label>{{ _('Started at') }}</label>
+            <span class="timestamp">{{ data.started_at or '—' }}</span>
           </div>
           {% endif %}
+          <div class="form-group" id="finished-at-group">
+            <label for="finished_at">{{ _('Finished at') }}</label>
+            <input id="finished_at" name="finished_at" type="datetime-local"
+                   value="{{ (data.finished_at or '') | replace(' ', 'T') }}">
+          </div>
         </div>
 
         {% if action == 'edit' %}
-        <div class="form-group">
-          <label for="status">{{ _('Status') }}</label>
-          <select id="status" name="status">
-            {% for s in ['in_progress', 'done', 'failed', 'cancelled'] %}
-            <option value="{{ s }}" {% if data.status == s %}selected{% endif %}>
-              {{ s | replace('_', ' ') | title }}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-
-        {% if data.print_duration is not none or data.total_duration is not none or data.estimated_duration is not none %}
+        {% if data.print_duration is not none or data.total_duration is not none %}
         <div class="form-row">
-          <div class="form-group">
-            <label>{{ _('Est. duration') }}</label>
-            <span class="duration">{{ data.estimated_duration | duration }}</span>
-          </div>
           <div class="form-group">
             <label>{{ _('Print duration') }}</label>
             <span class="duration">{{ data.print_duration | duration }}</span>
@@ -134,11 +164,89 @@
 
         <div class="form-actions">
           <button class="btn btn-primary" type="submit">
-            {% if action == 'edit' %}{{ _('Save changes') }}{% else %}{{ _('Start / Record print') }}{% endif %}
+            {% if action == 'edit' %}{{ _('Save changes') }}{% else %}{{ _('Save print') }}{% endif %}
           </button>
           <a class="btn btn-secondary" href="{{ url_for('prints_list') }}">{{ _('Cancel') }}</a>
         </div>
       </form>
+
+      {% if action == 'edit' %}
+      {% if data.status in ('done', 'failed', 'cancelled') %}
+      <form method="post" action="{{ url_for('repeat_print', print_id=print_id) }}" style="margin-top:16px;">
+        <button class="btn btn-primary" type="submit">↻ {{ _('Repeat print') }}</button>
+        <small style="color:#6b7280; margin-left:8px;">{{ _('Plans this print again. This run stays in the history below.') }}</small>
+      </form>
+      {% endif %}
+
+      <h3 style="margin:28px 0 8px; font-size:15px;">{{ _('Print history') }} <span style="font-weight:400; color:#6b7280; font-size:13px;">({{ runs | length }})</span></h3>
+      {% if runs %}
+      <div class="table-scroll">
+      <table class="prints-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{{ _('Result') }}</th>
+            <th>{{ _('Snapshot') }}</th>
+            <th>{{ _('Printer') }}</th>
+            <th>{{ _('Started') }}</th>
+            <th>{{ _('Finished at') }}</th>
+            <th>{{ _('Duration') }}</th>
+            <th>{{ _('Grams') }}</th>
+            <th>{{ _('Spool') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in runs %}
+          {% set run_snaps = snapshots | selectattr('run_id', 'equalto', r.id) | list %}
+          <tr>
+            <td>{{ loop.revindex }}</td>
+            <td><span class="badge badge-{{ r.status }}">{{ status_labels[r.status] or r.status }}</span></td>
+            <td>{% for s in run_snaps %}<a href="#snap-{{ s.id }}"><img class="snap-thumb" src="{{ url_for('snapshot_image', snapshot_id=s.id) }}" alt="" loading="lazy"></a>{% else %}—{% endfor %}</td>
+            <td>{{ r.printer_name or '—' }}</td>
+            <td class="timestamp">{{ r.started_at or '—' }}</td>
+            <td class="timestamp">{{ r.finished_at or '—' }}</td>
+            <td class="timestamp">{{ (r.print_duration or r.total_duration or r.estimated_duration) | duration }}</td>
+            <td>{{ r.grams ~ ' g' if r.grams else '—' }}</td>
+            <td>{{ r.spool_name or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="empty">{{ _('No finished runs yet. Each time this print finishes, a copy is saved here.') }}</p>
+      {% endif %}
+
+      <h3 id="snapshots" style="margin:28px 0 8px; font-size:15px;">{{ _('Snapshots') }} <span style="font-weight:400; color:#6b7280; font-size:13px;">({{ snapshots | length }})</span></h3>
+      {% if snapshots %}
+      {% set run_numbers = {} %}
+      {% for r in runs %}{% set _unused = run_numbers.update({r.id: loop.revindex}) %}{% endfor %}
+      <div class="snap-gallery">
+        {% for s in snapshots %}
+        <figure class="snap-card" id="snap-{{ s.id }}">
+          <a href="{{ url_for('snapshot_image', snapshot_id=s.id) }}" target="_blank">
+            <img src="{{ url_for('snapshot_image', snapshot_id=s.id) }}" alt="{{ _('Snapshot') }}" loading="lazy">
+          </a>
+          <figcaption>
+            <span class="timestamp">{{ s.taken_at }}</span>
+            {% if s.run_id in run_numbers %}· {{ _('run #%(n)s', n=run_numbers[s.run_id]) }}{% endif %}
+            · {{ _('uploaded') if s.source == 'manual' else _('Home Assistant') }}
+            <form method="post" action="{{ url_for('delete_snapshot', snapshot_id=s.id) }}"
+                  onsubmit="return confirm('{{ _('Delete this snapshot?') }}')" style="display:inline;">
+              <button class="link-button" type="submit" title="{{ _('Delete') }}">✕</button>
+            </form>
+          </figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">{{ _('No snapshots yet. When Home Assistant reports this print finished, the camera picture is saved here.') }}</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('upload_snapshot', print_id=print_id) }}" enctype="multipart/form-data" class="snap-upload">
+        <input type="file" name="snapshot" accept="image/jpeg,image/png,image/webp,image/gif" required>
+        <button class="btn btn-secondary btn-sm" type="submit">{{ _('Add snapshot') }}</button>
+      </form>
+      {% endif %}
     </div>
 
     <script>
@@ -173,5 +281,224 @@
 
       // Pre-populate on page load (edit mode or re-render after error)
       filterFormParts();
+
+      // Waiting prints have no start time yet; only finished ones have a finish time.
+      function toggleStatusFields() {
+        var s = document.getElementById('status').value;
+        var waiting = s === 'planned' || s === 'scheduled';
+        var started = document.getElementById('started-at-group');
+        if (started) started.style.display = waiting ? 'none' : '';
+        document.getElementById('finished-at-group').style.display =
+          ['done', 'failed', 'cancelled'].indexOf(s) !== -1 ? '' : 'none';
+      }
+      toggleStatusFields();
+
+      // ── G-code drop / upload ──────────────────────────────────────────────
+      (function () {
+        var T = {
+          reading:   {{ _('Reading %(name)s…', name='{name}') | tojson }},
+          found:     {{ _('From %(name)s:', name='{name}') | tojson }},
+          time:      {{ _('print time') | tojson }},
+          grams:     {{ _('filament') | tojson }},
+          material:  {{ _('material') | tojson }},
+          approx:    {{ _('approx., from filament length') | tojson }},
+          nothing:   {{ _('No print time or filament data found in this file.') | tojson }},
+          binary:    {{ _('Binary G-code (.bgcode) and .3mf files are not supported. Export plain .gcode from the slicer.') | tojson }},
+          error:     {{ _('Could not read the file.') | tojson }},
+          badTime:   {{ _('Use a format like 2h 30m, 1d 4h or 95m.') | tojson }}
+        };
+        var GRAMS_PER_M = 2.98;  // 1.75 mm PLA, used only when the slicer gives length but no weight
+        var CHUNK = 1024 * 1024;   // slicers put metadata at the start and/or end of the file
+
+        var drop = document.getElementById('gcode-drop');
+        var fileInput = document.getElementById('gcode_file');
+        var result = document.getElementById('gcode-result');
+        var timeText = document.getElementById('estimated_duration_text');
+        var timeHidden = document.getElementById('estimated_duration');
+
+        function esc(s) {
+          return String(s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+          });
+        }
+
+        // "1d 2h 3m 4s", "2 hours 5 minutes", "95m", "7200" (seconds) -> seconds
+        function parseDuration(text) {
+          text = String(text || '').trim();
+          if (!text) return null;
+          if (/^\d+(\.\d+)?$/.test(text)) return Math.round(parseFloat(text));
+          var mult = {d: 86400, h: 3600, m: 60, s: 1};
+          var re = /(\d+(?:\.\d+)?)\s*([dhms])[a-z]*/gi, m, total = 0, any = false;
+          while ((m = re.exec(text)) !== null) {
+            total += parseFloat(m[1]) * mult[m[2].toLowerCase()];
+            any = true;
+          }
+          return any ? Math.round(total) : null;
+        }
+
+        function formatDuration(sec) {
+          var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+          if (h) return h + 'h' + (m ? ' ' + m + 'm' : '');
+          if (m) return m + 'm' + (s ? ' ' + s + 's' : '');
+          return s + 's';
+        }
+
+        function sumNumbers(text) {
+          var total = 0, any = false;
+          String(text).split(/[,;]/).forEach(function (part) {
+            var v = parseFloat(part);
+            if (!isNaN(v)) { total += v; any = true; }
+          });
+          return any ? total : null;
+        }
+
+        function first(text, patterns) {
+          for (var i = 0; i < patterns.length; i++) {
+            var m = text.match(patterns[i]);
+            if (m) return m[1].trim();
+          }
+          return null;
+        }
+
+        // Header/footer comments of PrusaSlicer, OrcaSlicer, Bambu Studio, SuperSlicer,
+        // Cura, Simplify3D and ideaMaker.
+        function parseGcode(text) {
+          var info = {};
+
+          var t = first(text, [
+            /^;\s*estimated printing time \(normal mode\)\s*[=:]\s*(.+)$/im,  // Prusa / Orca / SuperSlicer
+            /total estimated time\s*[:=]\s*([^;\r\n]+)/i,                    // Bambu / Orca header
+            /^;\s*estimated printing time[^=:\r\n]*[=:]\s*(.+)$/im,
+            /^;\s*PRINT\.TIME:\s*(\d+)/m,                                     // Cura (Griffin header)
+            /^;TIME:\s*(\d+(?:\.\d+)?)\s*$/m,                                // Cura
+            /^;\s*Build time:\s*(.+)$/im,                                    // Simplify3D
+            /^;\s*Print Time:\s*(\d+(?:\.\d+)?)/im                           // ideaMaker (seconds)
+          ]);
+          var sec = parseDuration(t);
+          if (sec) info.seconds = sec;
+
+          var g = first(text, [
+            /^;\s*total filament weight \[g\]\s*[:=]\s*([\d.]+)/im,          // Orca / Bambu
+            /^;\s*filament used \[g\]\s*=\s*([\d.,;\s]+)$/im,                // Prusa (per extruder)
+            /^;\s*Plastic weight:\s*([\d.]+)\s*g/im,                         // Simplify3D
+            /^;\s*Material#?\d*\s*Used:\s*([\d.]+)\s*g/im
+          ]);
+          var grams = g !== null ? sumNumbers(g) : null;
+          if (grams) {
+            info.grams = Math.round(grams * 10) / 10;
+          } else {
+            var len = first(text, [/^;\s*Filament used:\s*([\d.,\s]+)m\s*$/im]);  // Cura, metres
+            var metres = len !== null ? sumNumbers(len) : null;
+            if (metres) {
+              info.grams = Math.round(metres * GRAMS_PER_M * 10) / 10;
+              info.gramsApprox = true;
+            }
+          }
+
+          var mat = first(text, [
+            /^;\s*filament_type\s*=\s*(.+)$/im,                              // Prusa / Orca / Bambu
+            /^;\s*filament[ _]type\s*[:=]\s*(.+)$/im,
+            /^;\s*MATERIAL(?:\.NAME)?:\s*(.+)$/m
+          ]);
+          if (mat) {
+            mat = mat.split(/[;,]/)[0].replace(/^["']|["']$/g, '').trim();
+            if (mat) info.material = mat;
+          }
+          return info;
+        }
+
+        function readSlice(file, start, end) {
+          var blob = file.slice(start, end);
+          if (blob.text) return blob.text();
+          return new Promise(function (resolve, reject) {  // older browsers
+            var r = new FileReader();
+            r.onload = function () { resolve(r.result); };
+            r.onerror = function () { reject(r.error); };
+            r.readAsText(blob);
+          });
+        }
+
+        function readHeadAndTail(file) {
+          if (file.size <= 2 * CHUNK) return readSlice(file, 0, file.size);
+          return Promise.all([readSlice(file, 0, CHUNK),
+                              readSlice(file, file.size - CHUNK, file.size)])
+                        .then(function (parts) { return parts[0] + '\n' + parts[1]; });
+        }
+
+        function setIfEmpty(id, value) {
+          var el = document.getElementById(id);
+          if (el && !el.value.trim() && value !== undefined && value !== null) el.value = value;
+        }
+
+        function handleFile(file) {
+          if (!file) return;
+          if (/\.(bgcode|3mf)$/i.test(file.name)) {
+            result.innerHTML = '<span style="color:#b91c1c">' + esc(T.binary) + '</span>';
+            return;
+          }
+          result.textContent = T.reading.replace('{name}', file.name);
+          readHeadAndTail(file).then(function (text) {
+            var info = parseGcode(text);
+            setIfEmpty('model_name', file.name);
+            if (info.seconds) {
+              timeHidden.value = info.seconds;
+              timeText.value = formatDuration(info.seconds);
+              timeText.style.borderColor = '';
+            }
+            if (info.grams) setIfEmpty('grams', info.grams);
+            if (info.material) setIfEmpty('material', info.material);
+
+            var bits = [];
+            if (info.seconds) bits.push(T.time + ' <b>' + esc(formatDuration(info.seconds)) + '</b>');
+            if (info.grams) bits.push(T.grams + ' <b>' + esc(info.grams) + ' g</b>' +
+                                      (info.gramsApprox ? ' (' + esc(T.approx) + ')' : ''));
+            if (info.material) bits.push(T.material + ' <b>' + esc(info.material) + '</b>');
+            result.innerHTML = bits.length
+              ? '<span style="color:#15803d">✓ ' + esc(T.found.replace('{name}', file.name)) + '</span> ' + bits.join(', ')
+              : '<span style="color:#b45309">' + esc(T.nothing) + '</span>';
+          }).catch(function () {
+            result.innerHTML = '<span style="color:#b91c1c">' + esc(T.error) + '</span>';
+          });
+        }
+
+        function highlight(on) {
+          drop.style.background = on ? '#eff6ff' : '';
+          drop.style.borderColor = on ? '#3b82f6' : '#9ca3af';
+        }
+
+        drop.addEventListener('click', function () { fileInput.click(); });
+        drop.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+        });
+        fileInput.addEventListener('change', function () {
+          handleFile(fileInput.files[0]);
+          fileInput.value = '';
+        });
+        ['dragenter', 'dragover'].forEach(function (ev) {
+          drop.addEventListener(ev, function (e) { e.preventDefault(); highlight(true); });
+        });
+        drop.addEventListener('dragleave', function () { highlight(false); });
+        drop.addEventListener('drop', function (e) {
+          e.preventDefault();
+          highlight(false);
+          handleFile(e.dataTransfer.files[0]);
+        });
+        // A file dropped next to the zone should not make the browser navigate away from the form.
+        ['dragover', 'drop'].forEach(function (ev) {
+          window.addEventListener(ev, function (e) {
+            var types = e.dataTransfer && e.dataTransfer.types;
+            if (types && Array.prototype.indexOf.call(types, 'Files') !== -1) e.preventDefault();
+          });
+        });
+
+        // Typing a time by hand: keep the hidden seconds field in sync.
+        timeText.addEventListener('input', function () {
+          var text = timeText.value.trim();
+          var sec = parseDuration(text);
+          timeHidden.value = sec || '';
+          timeText.style.borderColor = (text && !sec) ? '#dc2626' : '';
+          timeText.title = (text && !sec) ? T.badTime : '';
+        });
+      })();
     </script>
 {% endblock %}

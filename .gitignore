@@ -38,3 +38,6 @@ C:temp/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Print snapshots (camera pictures) - data, like prints.db
+snapshots/
